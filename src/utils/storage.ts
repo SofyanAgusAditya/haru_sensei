@@ -609,7 +609,7 @@ export function validateAndParseBackup(
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return {
         ok: false,
-        error: 'Format file JSON tidak valid. Pastikan memilih file backup セナ先生 (Sena Sensei) yang benar.',
+        error: 'Format file JSON tidak valid. Pastikan memilih file backup はる先生 (Haru Sensei) yang benar.',
       };
     }
 
@@ -619,7 +619,7 @@ export function validateAndParseBackup(
     if (!hasExpectedKeys) {
       return {
         ok: false,
-        error: 'File JSON tidak mengandung struktur data progres belajar セナ先生 (Sena Sensei).',
+        error: 'File JSON tidak mengandung struktur data progres belajar はる先生 (Haru Sensei).',
       };
     }
 

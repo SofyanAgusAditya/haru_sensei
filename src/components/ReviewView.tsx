@@ -31,7 +31,7 @@ import type {
 } from '../types/learning';
 import { triggerHaptic } from '../utils/haptic';
 import { getNewCardsIntroducedToday } from '../utils/storage';
-import { SenaMascot } from './SenaMascot';
+import { HaruMascot } from './HaruMascot';
 import { SpeakButton } from './SpeakButton';
 
 interface ReviewViewProps {
@@ -628,7 +628,7 @@ export function ReviewView({
         {/* Empty State when 0 due items */}
         {isQueueEmptyInitially && (
           <div className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700 rounded-[22px] p-6 text-center space-y-4 shadow-sm">
-            <SenaMascot
+            <HaruMascot
               pose={isLeechMode ? 'kagum' : 'tersipu'}
               size="md"
               className="mx-auto"
@@ -685,7 +685,7 @@ export function ReviewView({
         {/* Session Finished */}
         {isFinished && (
           <div className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700 rounded-[22px] p-6 text-center space-y-4 shadow-sm">
-            <SenaMascot pose="semangat" size="lg" className="mx-auto" />
+            <HaruMascot pose="semangat" size="lg" className="mx-auto" />
             <div className="space-y-1">
               <h2 className="text-lg font-extrabold text-slate-900 dark:text-slate-100">
                 Otsukaresama! (お疲れ様)
@@ -770,7 +770,7 @@ export function ReviewView({
         {/* Fallback when a queued card cannot be resolved (e.g. deleted custom item) */}
         {!isQueueEmptyInitially && !isFinished && (!currentCard || !currentEntry) && (
           <div className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700 rounded-[22px] p-6 text-center space-y-4 shadow-sm">
-            <SenaMascot pose="bingung" size="md" className="mx-auto" />
+            <HaruMascot pose="bingung" size="md" className="mx-auto" />
             <div className="space-y-1.5">
               <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100">
                 Materi kartu tidak lagi tersedia

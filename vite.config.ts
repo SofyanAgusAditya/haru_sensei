@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig(({ command }) => {
-  const base = command === "build" ? "/sena_sensei/" : "/";
+  const base = command === "build" ? "/haru_sensei/" : "/";
 
   return {
     base,
@@ -56,10 +56,10 @@ export default defineConfig(({ command }) => {
         registerType: "prompt",
         manifest: {
           id: base,
-          name: "セナ先生 (Sena Sensei)",
-          short_name: "セナ先生",
+          name: "はる先生 (Haru Sensei)",
+          short_name: "はる先生",
           description:
-            "Sena Sensei — Belajar Bahasa Jepang. Aplikasi mobile-first Minna no Nihongo 1 & 2, Kanji, Bunpou, Choukai, dan Dokkai.",
+            "Haru Sensei — Belajar Bahasa Jepang. Aplikasi mobile-first Minna no Nihongo 1 & 2, Kanji, Bunpou, Choukai, dan Dokkai.",
           theme_color: "#00BFA6",
           background_color: "#F8FAFC",
           display: "standalone",

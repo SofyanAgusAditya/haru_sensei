@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Ekstraktor otomatis daftar Kanji JLPT (N5, N4, N3) dari raw_data/Kanji_JLPT.pdf
+Ekstraktor otomatis daftar Kanji JLPT (N5, N4, N3, N2, N1) dari raw_data/Kanji_JLPT.pdf
 ke src/data/kanji.json sesuai skema KanjiItem pada src/types/learning.ts.
 """
 
@@ -44,13 +44,16 @@ MINNA_CHAPTER_MAP = {
 }
 
 JP_CHAR_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+KANJI_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
 EXAMPLE_RE = re.compile(
     r"^([^\s()]+(?:\s+[^\s()]+)?)\s*\(([^)]+)\)\s*(?:[-–—=])\s*(.+)$"
 )
-NO_READING_EXAMPLE_RE = re.compile(r"^([\u3040-\u30ff\u4e00-\u9fff]+)\s*=\s*(.+)$")
+NO_READING_EXAMPLE_RE = re.compile(r"^([\u3040-\u30ff\u4e00-\u9fffー・]+)\s*=\s*(.+)$")
 MULTI_EXAMPLE_SPLIT_RE = re.compile(
     r"(?<=\S)\s+(?=[\u3040-\u30ff\u4e00-\u9fff]+[^\s()]*\s*\([^)]+\)\s*[-–—=])"
 )
+BASE_PRESERVED_LEVELS = ("N5", "N4", "N3")
+ALL_LEVELS = ("N5", "N4", "N3", "N2", "N1")
 
 
 def normalize_text(text: str) -> str:
@@ -87,6 +90,21 @@ def join_visual_lines(ws: list[dict[str, Any]]) -> list[str]:
     return output
 
 
+def join_wrapped_text(lines: list[str]) -> str:
+    if not lines:
+        return ""
+    result = lines[0].strip()
+    for raw in lines[1:]:
+        part = raw.strip()
+        if not part:
+            continue
+        if result.endswith("/"):
+            result += part
+        else:
+            result += " " + part
+    return result
+
+
 def parse_reading_list(segment: str) -> list[str]:
     segment = segment.strip()
     if not segment or segment == "-":
@@ -120,7 +138,7 @@ def parse_cara_baca(lines: list[str]) -> tuple[list[str], list[str]]:
 def merge_wrapped_example_lines(lines: list[str]) -> list[str]:
     merged: list[str] = []
     new_example_start = re.compile(
-        r"^[\u3040-\u30ff\u4e00-\u9fff][^\n()]*\([^)]*\)"
+        r"^(?:[\u3040-\u30ff\u4e00-\u9fff][^\n()]*\([^)]*\)|[\u3040-\u30ff\u4e00-\u9fffー・]+\s*=\s*\S)"
     )
 
     for raw in lines:
@@ -134,7 +152,7 @@ def merge_wrapped_example_lines(lines: list[str]) -> list[str]:
 
         prev = merged[-1]
         unclosed_paren = prev.count("(") > prev.count(")")
-        ends_with_sep = prev.endswith(("-", "–", "—", "=", "gunakan:"))
+        ends_with_sep = prev.endswith(("-", "–", "—", "=", "gunakan:", "/"))
 
         if unclosed_paren:
             if JP_CHAR_RE.search(prev[-1]) and JP_CHAR_RE.search(line[0]):
@@ -142,7 +160,10 @@ def merge_wrapped_example_lines(lines: list[str]) -> list[str]:
             else:
                 merged[-1] = prev + " " + line
         elif ends_with_sep or not new_example_start.match(line):
-            merged[-1] = prev + " " + line
+            if prev.endswith("/"):
+                merged[-1] = prev + line
+            else:
+                merged[-1] = prev + " " + line
         else:
             merged.append(line)
 
@@ -177,7 +198,7 @@ def parse_examples(lines: list[str]) -> list[dict[str, str]]:
                 expanded_lines.append(sub)
 
     examples: list[dict[str, str]] = []
-    seen_words: set[str] = set()
+    seen_pairs: set[tuple[str, str]] = set()
 
     for item in expanded_lines:
         # Tangani kasus langka dua contoh dalam satu baris dipisah koma (mis. No 44)
@@ -191,6 +212,8 @@ def parse_examples(lines: list[str]) -> list[dict[str, str]]:
         if m:
             word = m.group(1).strip()
             reading = clean_reading_inside_parens(m.group(2))
+            if not KANJI_CHAR_RE.search(word) and not JP_CHAR_RE.search(reading):
+                reading = word
             meaning = m.group(3).strip().rstrip(".")
             # Jika di bagian meaning masih menempel contoh lain dengan `=`, pisahkan bersih
             extra_match = re.match(
@@ -201,12 +224,12 @@ def parse_examples(lines: list[str]) -> list[dict[str, str]]:
                 meaning = extra_match.group(1).strip()
                 extra_word = extra_match.group(2).strip()
                 extra_meaning = extra_match.group(3).strip().rstrip(".")
-                if word not in seen_words:
+                if (word, reading) not in seen_pairs:
                     examples.append(
                         {"word": word, "reading": reading, "meaning": meaning}
                     )
-                    seen_words.add(word)
-                if extra_word not in seen_words:
+                    seen_pairs.add((word, reading))
+                if (extra_word, extra_word) not in seen_pairs:
                     examples.append(
                         {
                             "word": extra_word,
@@ -214,30 +237,45 @@ def parse_examples(lines: list[str]) -> list[dict[str, str]]:
                             "meaning": extra_meaning,
                         }
                     )
-                    seen_words.add(extra_word)
+                    seen_pairs.add((extra_word, extra_word))
                 continue
 
-            if word and meaning and word not in seen_words:
+            if word and meaning and (word, reading) not in seen_pairs:
                 examples.append(
                     {"word": word, "reading": reading, "meaning": meaning}
                 )
-                seen_words.add(word)
+                seen_pairs.add((word, reading))
             continue
 
         m_no_read = NO_READING_EXAMPLE_RE.match(item)
         if m_no_read:
             word = m_no_read.group(1).strip()
             meaning = m_no_read.group(2).strip().rstrip(".")
-            if word and meaning and word not in seen_words:
+            if word and meaning and (word, word) not in seen_pairs:
                 examples.append(
                     {"word": word, "reading": word, "meaning": meaning}
                 )
-                seen_words.add(word)
+                seen_pairs.add((word, word))
 
     return examples
 
 
-def extract_kanji() -> list[dict[str, Any]]:
+def load_existing_base_kanji() -> list[dict[str, Any]]:
+    """Muat entri N5-N3 yang sudah ada agar ID, chapter, dan isinya tetap utuh 100%."""
+    if not OUTPUT_PATH.exists():
+        return []
+    with OUTPUT_PATH.open("r", encoding="utf-8") as fh:
+        existing = json.load(fh)
+    if not isinstance(existing, list):
+        return []
+    return [
+        item
+        for item in existing
+        if isinstance(item, dict) and item.get("level") in BASE_PRESERVED_LEVELS
+    ]
+
+
+def extract_kanji() -> tuple[list[dict[str, Any]], int]:
     if not PDF_PATH.exists():
         raise FileNotFoundError(f"File PDF tidak ditemukan: {PDF_PATH}")
 
@@ -269,10 +307,10 @@ def extract_kanji() -> list[dict[str, Any]]:
     for w in words:
         by_page.setdefault(w["page"], []).append(w)
 
-    # Tentukan posisi pembatas level N5 / N4 / N3
+    # Tentukan posisi pembatas level N5 / N4 / N3 / N2 / N1
     level_markers: list[tuple[int, float, str]] = []
     for w in words:
-        if w["text"] in ("N5", "N4", "N3") and w["left"] > 400:
+        if w["text"] in ALL_LEVELS and w["height"] > 12 and w["left"] > 380:
             level_markers.append((w["page"], w["top"], w["text"]))
     level_markers.sort()
 
@@ -283,40 +321,56 @@ def extract_kanji() -> list[dict[str, Any]]:
                 lvl = ml
         return lvl
 
-    extracted: list[dict[str, Any]] = []
-    seen_chars: set[str] = set()
-    level_counters: Counter[str] = Counter()
+    extracted: list[dict[str, Any]] = load_existing_base_kanji()
+    has_base_n5_n3 = len(extracted) > 0
+    seen_chars: set[str] = {str(item["character"]) for item in extracted}
+    used_ids: set[str] = {str(item["id"]) for item in extracted}
+    level_counters: Counter[str] = Counter(str(item["level"]) for item in extracted)
+    skipped_duplicates = 0
 
     for page in sorted(by_page):
         pw = by_page[page]
         header_ys = [
             w["top"]
             for w in pw
-            if w["text"] == "Kosakata" and abs(w["left"] - 413.3) < 6
+            if w["text"] == "Kosakata"
+            and w["height"] > 11.0
+            and abs(w["left"] - 435.5) < 5
         ]
         title_ys = [
             w["top"]
             for w in pw
-            if w["text"] == "JLPT" and abs(w["left"] - 408.5) < 6
+            if w["text"] == "JLPT"
+            and w["height"] > 13.0
+            and abs(w["left"] - 414.8) < 5
         ]
         skip_ys = header_ys + title_ys
 
         kanji_anchors = sorted(
-            [w for w in pw if w["height"] > 18 and 68 <= w["left"] < 98],
+            [w for w in pw if w["height"] > 18 and 65 <= w["left"] < 100],
             key=lambda x: x["top"],
         )
-        no_tokens = [
-            w for w in pw if w["left"] < 70 and re.fullmatch(r"\d+", w["text"])
-        ]
+        no_tokens = sorted(
+            [w for w in pw if w["left"] < 65 and re.fullmatch(r"\d+", w["text"])],
+            key=lambda x: x["top"],
+        )
 
         # Hitung batas atas (y_start) tiap baris terlebih dulu agar tidak tumpang tindih
         row_starts: list[float] = []
-        for kw in kanji_anchors:
-            nearby_no = [
-                nw for nw in no_tokens if -8 <= (kw["top"] - nw["top"]) <= 12
-            ]
-            top_anchor = min([kw["top"], *[nw["top"] for nw in nearby_no]])
-            row_starts.append(top_anchor - 2.0)
+        anchor_tops: list[float] = []
+        if len(kanji_anchors) == len(no_tokens):
+            for nt, ka in zip(no_tokens, kanji_anchors):
+                top_anchor = min(nt["top"], ka["top"])
+                row_starts.append(top_anchor - 2.0)
+                anchor_tops.append(top_anchor)
+        else:
+            for kw in kanji_anchors:
+                nearby_no = [
+                    nw for nw in no_tokens if -8 <= (kw["top"] - nw["top"]) <= 12
+                ]
+                top_anchor = min([kw["top"], *[nw["top"] for nw in nearby_no]])
+                row_starts.append(top_anchor - 2.0)
+                anchor_tops.append(top_anchor)
 
         for idx, kw in enumerate(kanji_anchors):
             y_start = row_starts[idx]
@@ -325,6 +379,10 @@ def extract_kanji() -> list[dict[str, Any]]:
             for sy in skip_ys:
                 if y_start < sy < y_end:
                     y_end = min(y_end, sy - 4.0)
+
+            level = get_level(page, anchor_tops[idx])
+            if has_base_n5_n3 and level in BASE_PRESERVED_LEVELS:
+                continue
 
             row_words = [
                 w
@@ -337,31 +395,36 @@ def extract_kanji() -> list[dict[str, Any]]:
             if not char or len(char) != 1:
                 continue
             if char in seen_chars:
+                skipped_duplicates += 1
                 continue
 
-            arti_words = [w for w in row_words if 98 <= w["left"] < 178]
-            baca_words = [w for w in row_words if 178 <= w["left"] < 340]
-            contoh_words = [w for w in row_words if 340 <= w["left"] < 540]
-            ingat_words = [w for w in row_words if w["left"] >= 540]
+            arti_words = [w for w in row_words if 100 <= w["left"] < 190]
+            baca_words = [w for w in row_words if 190 <= w["left"] < 362]
+            contoh_words = [w for w in row_words if 362 <= w["left"] < 574]
+            ingat_words = [w for w in row_words if w["left"] >= 574]
 
-            meaning = " ".join(join_visual_lines(arti_words))
+            meaning = join_wrapped_text(join_visual_lines(arti_words))
             meaning = re.sub(r"\s+,", ",", meaning).strip()
             onyomi, kunyomi = parse_cara_baca(join_visual_lines(baca_words))
             examples = parse_examples(join_visual_lines(contoh_words))
-            mnemonic = " ".join(join_visual_lines(ingat_words)).strip()
+            mnemonic = join_wrapped_text(join_visual_lines(ingat_words)).strip()
 
-            if not meaning or not examples:
+            if not meaning:
                 raise ValueError(
                     f"Baris tidak lengkap untuk kanji {char} (halaman {page}): "
-                    f"meaning={meaning!r}, examples={examples!r}"
+                    f"meaning={meaning!r}"
                 )
 
-            level = get_level(page, kw["top"])
-            level_counters[level] += 1
+            while True:
+                level_counters[level] += 1
+                new_id = f"k-{level.lower()}-{level_counters[level]:03d}"
+                if new_id not in used_ids:
+                    break
+            used_ids.add(new_id)
             seen_chars.add(char)
 
             item: dict[str, Any] = {
-                "id": f"k-{level.lower()}-{level_counters[level]:03d}",
+                "id": new_id,
                 "character": char,
                 "level": level,
                 "meaning": meaning,
@@ -376,11 +439,11 @@ def extract_kanji() -> list[dict[str, Any]]:
 
             extracted.append(item)
 
-    return extracted
+    return extracted, skipped_duplicates
 
 
 def main() -> None:
-    items = extract_kanji()
+    items, skipped_duplicates = extract_kanji()
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     with OUTPUT_PATH.open("w", encoding="utf-8") as f:
         json.dump(items, f, ensure_ascii=False, indent=2)
@@ -388,18 +451,17 @@ def main() -> None:
 
     counts = Counter(item["level"] for item in items)
     print(f"Ekstraksi selesai -> {OUTPUT_PATH}")
-    print(f"Total Kanji: {len(items)}")
-    print(f"  - N5: {counts['N5']}")
-    print(f"  - N4: {counts['N4']}")
-    print(f"  - N3: {counts['N3']}")
+    print(f"Total Kanji: {len(items)} (duplikat dilewati: {skipped_duplicates})")
+    for lvl in ALL_LEVELS:
+        print(f"  - {lvl}: {counts[lvl]}")
 
     samples = []
-    for lvl in ("N5", "N4", "N3"):
+    for lvl in ALL_LEVELS:
         found = next((x for x in items if x["level"] == lvl), None)
         if found:
             samples.append(found)
 
-    print("\n3 Contoh Hasil Ekstraksi:")
+    print("\nContoh Hasil Ekstraksi per Level:")
     for sample in samples:
         print(json.dumps(sample, ensure_ascii=False, indent=2))
 

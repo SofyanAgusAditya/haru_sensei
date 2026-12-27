@@ -537,7 +537,7 @@ function buildSafeKanjiHint(
   const meaningWords = shortMeaning
     .toLowerCase()
     .split(/[\s/,]+/)
-    .filter((w) => w.length >= 3);
+    .filter((w) => w.length >= 2);
 
   if (target.mnemonic) {
     let safeMnemonic = target.mnemonic;
@@ -548,14 +548,25 @@ function buildSafeKanjiHint(
       for (const word of meaningWords) {
         const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         safeMnemonic = safeMnemonic.replace(
-          new RegExp(`'[^']*${escaped}[^']*'|"[^"]*${escaped}[^"]*"|\\b${escaped}\\b`, 'gi'),
+          new RegExp(`'[^']*${escaped}[^']*'|"[^"]*${escaped}[^"]*"`, 'gi'),
           '___',
+        );
+        safeMnemonic = safeMnemonic.replace(
+          new RegExp(`(^|[^a-zA-Z0-9])${escaped}(?=$|[^a-zA-Z0-9])`, 'gi'),
+          '$1___',
         );
       }
     }
+    const lowerMnemonic = safeMnemonic.toLowerCase();
+    const hasLeakedShortMeaning =
+      shortMeaning.length > 0 &&
+      lowerMnemonic.includes(shortMeaning.toLowerCase());
+    const hasLeakedMeaningWord = meaningWords.some(
+      (w) => w.length >= 3 && lowerMnemonic.includes(w),
+    );
     if (
       !hideMeaningTokens ||
-      !meaningWords.some((w) => safeMnemonic.toLowerCase().includes(w))
+      (!hasLeakedShortMeaning && !hasLeakedMeaningWord)
     ) {
       if (!hideCharacter || !safeMnemonic.includes(target.character)) {
         return `Ingat: ${safeMnemonic}`;

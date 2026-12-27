@@ -38,6 +38,7 @@ import type {
   SubView,
 } from '../types/learning';
 import { triggerHaptic } from '../utils/haptic';
+import { KANJI_LEVEL_BADGE_CLASSES } from '../utils/kanjiLevelStyle';
 import {
   MISSING_JA_VOICE_SHORT_TIP,
   getJapaneseVoiceState,
@@ -48,7 +49,7 @@ import {
 } from '../utils/speech';
 import { useQuizArrowNavigation } from '../hooks/useQuizArrowNavigation';
 import { QuizFooter, QuizReviewBadge } from './QuizNavControls';
-import { SenaMascot, getQuizScoreMascot } from './SenaMascot';
+import { HaruMascot, getQuizScoreMascot } from './HaruMascot';
 import { SpeakButton } from './SpeakButton';
 
 interface KanaViewProps {
@@ -236,13 +237,15 @@ export function KanaView({
 
     const vocab =
       searchFilter === 'all' || searchFilter === 'vocab'
-        ? dataPool.vocab.filter(
-            (v) =>
-              v.japanese.toLowerCase().includes(normalizedQuery) ||
-              v.furigana.toLowerCase().includes(normalizedQuery) ||
-              v.meaning.toLowerCase().includes(normalizedQuery) ||
-              (v.notes?.toLowerCase().includes(normalizedQuery) ?? false),
-          )
+        ? dataPool.vocab
+            .filter(
+              (v) =>
+                v.japanese.toLowerCase().includes(normalizedQuery) ||
+                v.furigana.toLowerCase().includes(normalizedQuery) ||
+                v.meaning.toLowerCase().includes(normalizedQuery) ||
+                (v.notes?.toLowerCase().includes(normalizedQuery) ?? false),
+            )
+            .slice(0, 40)
         : [];
 
     const kanji =
@@ -894,7 +897,7 @@ export function KanaView({
     return (
       <div className="max-w-2xl mx-auto space-y-5">
         <section className="rounded-[22px] bg-linear-to-br from-[#00BFA6] to-[#00897B] p-5 text-white text-center space-y-2.5 shadow-md">
-          <SenaMascot pose={scoreMascot.pose} size="lg" className="mx-auto" />
+          <HaruMascot pose={scoreMascot.pose} size="lg" className="mx-auto" />
           <p className="text-xs font-semibold text-teal-50 uppercase tracking-wider">
             Skor Latihan Kana
           </p>
@@ -1094,7 +1097,7 @@ export function KanaView({
 
           {totalMatches === 0 && (
             <div className="bg-white dark:bg-slate-800 border border-[#E2E8F0] dark:border-slate-700 rounded-2xl p-6 text-center space-y-3">
-              <SenaMascot pose="bingung" size="md" className="mx-auto" />
+              <HaruMascot pose="bingung" size="md" className="mx-auto" />
               <div className="space-y-1">
                 <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
                   Tidak ada hasil ditemukan
@@ -1144,7 +1147,7 @@ export function KanaView({
                         className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-[#00897B] mt-1"
                       >
                         <BookOpen className="w-3 h-3" />
-                        Minna 1 • Bab {item.chapter}
+                        Minna {item.minnaLevel ?? (item.chapter > 25 ? 2 : 1)} • Bab {item.chapter}
                       </button>
                     </div>
                     <SpeakButton
@@ -1178,7 +1181,9 @@ export function KanaView({
                         <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
                           {k.meaning}
                         </p>
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${KANJI_LEVEL_BADGE_CLASSES[k.level]}`}
+                        >
                           {k.level}
                         </span>
                       </div>
@@ -1194,7 +1199,7 @@ export function KanaView({
                                 chapter: k.chapter,
                                 initialTab: 'kanji',
                               })
-                            : onOpenSubView({ type: 'kanji' })
+                            : onOpenSubView({ type: 'kanji', initialKanjiId: k.id })
                         }
                         className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-[#00897B] mt-0.5"
                       >

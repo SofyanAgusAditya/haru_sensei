@@ -247,10 +247,16 @@ def report_kanji_without_chapter(kanji: list[dict[str, Any]]) -> None:
     print(f"  - Kanji DENGAN field 'chapter' : {with_chapter} ({pct(with_chapter, total)})")
     print(f"  - Kanji TANPA field 'chapter'  : {len(without_chapter)} ({pct(len(without_chapter), total)})")
     print("  - Rincian per level JLPT:")
-    for lvl in ("N5", "N4", "N3"):
+    known_levels = ("N5", "N4", "N3", "N2", "N1")
+    for lvl in known_levels:
         lvl_tot = by_level_total.get(lvl, 0)
         lvl_miss = by_level_missing.get(lvl, 0)
         print(f"      * {lvl}: {lvl_miss}/{lvl_tot} tanpa chapter ({pct(lvl_miss, lvl_tot)})")
+    extra_levels = sorted(set(by_level_total) - set(known_levels))
+    for lvl in extra_levels:
+        lvl_tot = by_level_total.get(lvl, 0)
+        lvl_miss = by_level_missing.get(lvl, 0)
+        print(f"      * {lvl} (tambahan): {lvl_miss}/{lvl_tot} tanpa chapter ({pct(lvl_miss, lvl_tot)})")
 
 
 def report_missing_furigana(
@@ -369,7 +375,7 @@ def main() -> int:
     bunpo = load_json(DATA_DIR / "bunpo.json")
     sessions = load_json(DATA_DIR / "sessions.json")
 
-    print("LAPORAN VALIDASI DATA — セナ先生 (Sena Sensei)")
+    print("LAPORAN VALIDASI DATA — はる先生 (Haru Sensei)")
     print(f"Sumber data: {DATA_DIR}")
     print(f"Berkas JSON ditemukan ({len(json_files)}): {', '.join(p.name for p in json_files)}")
 

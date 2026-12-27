@@ -1,29 +1,40 @@
 import { ArrowUpCircle, Loader2, X } from 'lucide-react';
 
 interface UpdatePromptModalProps {
+  availableVersion?: string | null;
   isUpdating: boolean;
+  errorMessage?: string | null;
   onDismiss: () => void;
   onUpdate: () => void;
 }
 
 export function UpdatePromptModal({
+  availableVersion,
   isUpdating,
+  errorMessage,
   onDismiss,
   onUpdate,
 }: UpdatePromptModalProps) {
+  const normalizedVersion =
+    availableVersion?.trim().replace(/^v/i, '') || null;
+  const versionLabel = normalizedVersion ? `v${normalizedVersion}` : null;
+  const headingText = versionLabel
+    ? `Update ${versionLabel} Tersedia!`
+    : 'Update Baru Tersedia!';
+
   return (
-    <div className="fixed left-3 right-3 bottom-20 md:left-auto md:right-6 md:bottom-6 md:w-[390px] z-[45] pointer-events-none">
+    <div className="fixed left-3 right-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] md:left-auto md:right-6 md:bottom-6 md:w-[390px] z-[45] pointer-events-none">
       <div
         role="dialog"
         aria-live="polite"
-        aria-label="Update Baru Tersedia"
+        aria-label={headingText}
         className="pointer-events-auto rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-[#00BFA6]/45 dark:border-[#00BFA6]/35 shadow-xl shadow-teal-950/10 dark:shadow-black/45 p-4 space-y-3"
       >
         <div className="flex items-start gap-3">
           <div className="relative shrink-0">
             <img
-              src={`${import.meta.env.BASE_URL}sena-logo.jpg`}
-              alt="Logo セナ先生"
+              src={`${import.meta.env.BASE_URL}haru-logo.jpg`}
+              alt="Logo はる先生"
               className="w-11 h-11 rounded-xl object-cover ring-2 ring-[#00BFA6]/30 bg-white"
             />
             <span
@@ -36,10 +47,11 @@ export function UpdatePromptModal({
 
           <div className="flex-1 min-w-0">
             <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 leading-snug">
-              Update Baru Tersedia!
+              {headingText}
             </h2>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mt-0.5">
-              Versi terbaru <span className="font-jp font-semibold">セナ先生</span> siap dipasang. Progres belajarmu tetap aman.
+              Versi terbaru <span className="font-jp font-semibold">はる先生</span>
+              {versionLabel ? ` (${versionLabel})` : ''} siap dipasang. Progres belajarmu tetap aman.
             </p>
           </div>
 
@@ -53,6 +65,15 @@ export function UpdatePromptModal({
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="rounded-xl px-3 py-2 text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-200 leading-relaxed"
+          >
+            {errorMessage}
+          </div>
+        )}
 
         <div className="grid grid-cols-2 gap-2">
           <button

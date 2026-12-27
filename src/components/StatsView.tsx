@@ -36,7 +36,7 @@ import {
   getDaysBetweenDates,
   getLocalDateString,
 } from '../utils/storage';
-import { SenaMascot } from './SenaMascot';
+import { HaruMascot } from './HaruMascot';
 
 interface StatsViewProps {
   progress: UserProgress;
@@ -808,7 +808,7 @@ export function StatsView({
         <section className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700/80 rounded-2xl p-4 space-y-3.5 shadow-2xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              {leechEntries.length > 0 && <SenaMascot pose="marah" size="sm" />}
+              {leechEntries.length > 0 && <HaruMascot pose="marah" size="sm" />}
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   {leechEntries.length === 0 && (
@@ -840,7 +840,7 @@ export function StatsView({
 
           {leechEntries.length === 0 ? (
             <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 p-4 flex items-center gap-3 text-emerald-800 dark:text-emerald-200">
-              <SenaMascot pose="kagum" size="sm" />
+              <HaruMascot pose="kagum" size="sm" />
               <p className="text-xs font-semibold">
                 Hebat! Tidak ada kartu bandel saat ini. Terus jaga konsistensi reviewmu!
               </p>

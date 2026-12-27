@@ -19,12 +19,13 @@ import type {
   VocabItem,
 } from '../types/learning';
 import { triggerHaptic } from '../utils/haptic';
+import { KANJI_LEVEL_BADGE_CLASSES } from '../utils/kanjiLevelStyle';
 import {
   buildShuffledOptionsMap,
   resolveShuffledOptions,
 } from '../utils/shuffleOptions';
 import { resolveSpeechText } from '../utils/speech';
-import { SenaMascot } from './SenaMascot';
+import { HaruMascot } from './HaruMascot';
 import { SpeakButton } from './SpeakButton';
 
 interface ChapterDetailViewProps {
@@ -276,7 +277,7 @@ export function ChapterDetailView({
                 </div>
               ) : (
                 <div className="bg-white dark:bg-slate-800/80 border border-[#E2E8F0] dark:border-slate-700 rounded-2xl p-5 text-center space-y-3">
-                  <SenaMascot pose="bingung" size="md" className="mx-auto" />
+                  <HaruMascot pose="bingung" size="md" className="mx-auto" />
                   <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                     Belum ada kosakata utama di bab ini.
                   </p>
@@ -308,7 +309,7 @@ export function ChapterDetailView({
           <div className="space-y-3.5">
             {chapterBunpo.length === 0 ? (
               <div className="bg-white dark:bg-slate-800/80 border border-[#E2E8F0] dark:border-slate-700 rounded-2xl p-5 text-center space-y-3">
-                <SenaMascot pose="bingung" size="md" className="mx-auto" />
+                <HaruMascot pose="bingung" size="md" className="mx-auto" />
                 <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   Belum ada catatan bunpou untuk bab ini.
                 </p>
@@ -378,13 +379,13 @@ export function ChapterDetailView({
           <div className="space-y-3">
             {chapterKanji.length === 0 ? (
               <div className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700/80 rounded-2xl p-5 text-center space-y-3 shadow-2xs">
-                <SenaMascot pose="bingung" size="md" className="mx-auto" />
+                <HaruMascot pose="bingung" size="md" className="mx-auto" />
                 <div className="space-y-1">
                   <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
                     Belum ada kanji khusus untuk Bab {chapter}
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-md mx-auto">
-                    Kosakata utama bab ini tidak memakai kanji baru dari daftar JLPT N5–N3. Kamu tetap dapat mempelajari seluruh {dataPool.kanji.length} kanji lewat menu Kanji di halaman Home.
+                    Kosakata utama bab ini tidak memakai kanji baru dari daftar JLPT N5–N1. Kamu tetap dapat mempelajari seluruh {dataPool.kanji.length} kanji lewat menu Kanji di halaman Home.
                   </p>
                 </div>
               </div>
@@ -404,7 +405,9 @@ export function ChapterDetailView({
                           <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
                             {kanji.meaning}
                           </h2>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${KANJI_LEVEL_BADGE_CLASSES[kanji.level]}`}
+                          >
                             {kanji.level}
                           </span>
                         </div>
@@ -494,7 +497,7 @@ export function ChapterDetailView({
 
               {chapterDokkai.length === 0 && (
                 <div className="bg-white dark:bg-slate-800/80 border border-[#E2E8F0] dark:border-slate-700 rounded-2xl p-5 text-center space-y-3">
-                  <SenaMascot pose="bingung" size="md" className="mx-auto" />
+                  <HaruMascot pose="bingung" size="md" className="mx-auto" />
                   <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                     Belum ada bacaan dokkai untuk bab ini.
                   </p>
@@ -670,7 +673,7 @@ export function ChapterDetailView({
 
               {chapterChoukai.length === 0 && (
                 <div className="bg-white dark:bg-slate-800/80 border border-[#E2E8F0] dark:border-slate-700 rounded-2xl p-5 text-center space-y-3">
-                  <SenaMascot pose="bingung" size="md" className="mx-auto" />
+                  <HaruMascot pose="bingung" size="md" className="mx-auto" />
                   <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                     Belum ada latihan choukai untuk bab ini.
                   </p>

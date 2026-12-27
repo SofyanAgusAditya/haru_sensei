@@ -9,6 +9,7 @@ import type {
   VocabCategory,
   VocabItem,
 } from '../types/learning';
+import { isKanjiLevel } from './kanjiLevelStyle';
 import { safeLocalStorageSetItem } from './storage';
 
 export const CUSTOM_DATA_STORAGE_KEY = 'nihongo_pwa_custom_data_v1';
@@ -100,8 +101,7 @@ function sanitizeKanji(raw: unknown): KanjiItem[] {
         : null;
     if (!id || !character || !meaning || seenIds.has(id)) continue;
 
-    const level: KanjiLevel =
-      obj.level === 'N4' || obj.level === 'N3' ? obj.level : 'N5';
+    const level: KanjiLevel = isKanjiLevel(obj.level) ? obj.level : 'N5';
     const onyomi = Array.isArray(obj.onyomi)
       ? obj.onyomi.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
       : [];

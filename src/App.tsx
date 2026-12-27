@@ -64,18 +64,18 @@ const VocabView = lazy(() =>
 );
 
 interface AppHistoryState {
-  __senaNav: true;
+  __haruNav: true;
   depth: number;
   activeTab: TabId;
   subView: SubView | null;
   quizInitialMode: QuizSourceMode;
 }
 
-function isSenaHistoryState(state: unknown): state is AppHistoryState {
+function isHaruHistoryState(state: unknown): state is AppHistoryState {
   if (!state || typeof state !== 'object') return false;
   const candidate = state as Partial<AppHistoryState>;
   return (
-    candidate.__senaNav === true &&
+    candidate.__haruNav === true &&
     typeof candidate.depth === 'number' &&
     typeof candidate.activeTab === 'string' &&
     (candidate.subView === null ||
@@ -165,7 +165,7 @@ export function App() {
 
   useEffect(() => {
     const initialState: AppHistoryState = {
-      __senaNav: true,
+      __haruNav: true,
       depth: 0,
       activeTab: 'home',
       subView: null,
@@ -180,7 +180,7 @@ export function App() {
         pendingTabNavRef.current = null;
         const targetDepth = pending.activeTab === 'home' ? 0 : 1;
         const syncedState: AppHistoryState = {
-          __senaNav: true,
+          __haruNav: true,
           depth: targetDepth,
           activeTab: pending.activeTab,
           subView: null,
@@ -197,7 +197,7 @@ export function App() {
         return;
       }
 
-      if (isSenaHistoryState(event.state)) {
+      if (isHaruHistoryState(event.state)) {
         currentDepthRef.current = event.state.depth;
         setQuizInitialMode(event.state.quizInitialMode);
         setActiveTab(event.state.activeTab);
@@ -243,7 +243,7 @@ export function App() {
       const depth = currentDepthRef.current;
 
       if (tab === 'home') {
-        if (depth > 0 && isSenaHistoryState(window.history.state)) {
+        if (depth > 0 && isHaruHistoryState(window.history.state)) {
           pendingTabNavRef.current = {
             activeTab: 'home',
             quizInitialMode: nextQuizMode,
@@ -252,7 +252,7 @@ export function App() {
           return;
         }
         const homeState: AppHistoryState = {
-          __senaNav: true,
+          __haruNav: true,
           depth: 0,
           activeTab: 'home',
           subView: null,
@@ -266,7 +266,7 @@ export function App() {
         return;
       }
 
-      if (depth >= 2 && isSenaHistoryState(window.history.state)) {
+      if (depth >= 2 && isHaruHistoryState(window.history.state)) {
         pendingTabNavRef.current = {
           activeTab: tab,
           quizInitialMode: nextQuizMode,
@@ -277,7 +277,7 @@ export function App() {
       }
 
       const tabState: AppHistoryState = {
-        __senaNav: true,
+        __haruNav: true,
         depth: 1,
         activeTab: tab,
         subView: null,
@@ -311,7 +311,7 @@ export function App() {
       const nextTab: TabId = view.type === 'chapter' ? 'path' : activeTab;
       const nextDepth = currentDepthRef.current + 1;
       const nextState: AppHistoryState = {
-        __senaNav: true,
+        __haruNav: true,
         depth: nextDepth,
         activeTab: nextTab,
         subView: view,
@@ -330,7 +330,7 @@ export function App() {
   const handleCloseSubView = useCallback(() => {
     if (
       currentDepthRef.current > 0 &&
-      isSenaHistoryState(window.history.state) &&
+      isHaruHistoryState(window.history.state) &&
       window.history.state.subView !== null
     ) {
       window.history.back();
@@ -601,13 +601,22 @@ export function App() {
         ((activeTab === 'quiz' && isQuizPlaying) ||
           (activeTab === 'kana' && isKanaQuizPlaying))
       ) && <BottomNav activeTab={activeTab} onSelectTab={handleSelectTab} />}
-      {!showSplash && pwaUpdate.showPrompt && (
-        <UpdatePromptModal
-          isUpdating={pwaUpdate.isUpdating}
-          onDismiss={pwaUpdate.dismissPrompt}
-          onUpdate={() => void pwaUpdate.applyUpdate()}
-        />
-      )}
+      {!showSplash &&
+        !(isQuizPlaying || isKanaQuizPlaying) &&
+        pwaUpdate.showPrompt && (
+          <UpdatePromptModal
+            availableVersion={pwaUpdate.availableVersion}
+            isUpdating={pwaUpdate.isUpdating}
+            errorMessage={
+              pwaUpdate.checkStatus === 'offline' ||
+              pwaUpdate.checkStatus === 'error'
+                ? pwaUpdate.statusMessage
+                : null
+            }
+            onDismiss={pwaUpdate.dismissPrompt}
+            onUpdate={() => void pwaUpdate.applyUpdate()}
+          />
+        )}
     </div>
   );
 }

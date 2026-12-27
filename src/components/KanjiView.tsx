@@ -25,11 +25,15 @@ import {
 import { makeSrsKey } from '../services/srsService';
 import type { KanjiItem, KanjiLevel, SrsStoreMap } from '../types/learning';
 import {
+  KANJI_LEVEL_BADGE_CLASSES,
+  KANJI_LEVEL_FILTER_ACTIVE_CLASSES,
+} from '../utils/kanjiLevelStyle';
+import {
   getCachedKanjiStrokes,
   loadKanjiStrokes,
   type KanjiStrokeMap,
 } from '../utils/kanjiStrokesLoader';
-import { SenaMascot } from './SenaMascot';
+import { HaruMascot } from './HaruMascot';
 import { SpeakButton } from './SpeakButton';
 
 interface KanjiViewProps {
@@ -47,6 +51,7 @@ interface KanjiViewProps {
 
 type LevelFilter = 'ALL' | KanjiLevel;
 const PAGE_SIZE = 60;
+const BULK_ENROLL_CONFIRM_THRESHOLD = 50;
 
 type CanvasPoint = { x: number; y: number };
 type CanvasStroke = CanvasPoint[];
@@ -893,6 +898,7 @@ export function KanjiView({
       : null,
   );
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showBulkEnrollConfirm, setShowBulkEnrollConfirm] = useState(false);
   const [bulkEnrollNotice, setBulkEnrollNotice] = useState<string | null>(null);
   const bulkNoticeTimerRef = useRef<number | null>(null);
 
@@ -948,6 +954,8 @@ export function KanjiView({
       N5: kanjiList.filter((k) => k.level === 'N5').length,
       N4: kanjiList.filter((k) => k.level === 'N4').length,
       N3: kanjiList.filter((k) => k.level === 'N3').length,
+      N2: kanjiList.filter((k) => k.level === 'N2').length,
+      N1: kanjiList.filter((k) => k.level === 'N1').length,
     }),
     [kanjiList],
   );
@@ -991,10 +999,11 @@ export function KanjiView({
     [nonChapterKanjiInFilter, srsMap],
   );
 
-  const handleBulkEnrollNonChapter = () => {
+  const executeBulkEnrollNonChapter = () => {
     if (unenrolledNonChapterKanji.length === 0) return;
     const count = unenrolledNonChapterKanji.length;
     onEnrollKanjiListToSrs(unenrolledNonChapterKanji.map((k) => k.id));
+    setShowBulkEnrollConfirm(false);
     if (bulkNoticeTimerRef.current !== null) {
       window.clearTimeout(bulkNoticeTimerRef.current);
     }
@@ -1003,6 +1012,15 @@ export function KanjiView({
       bulkNoticeTimerRef.current = null;
       setBulkEnrollNotice(null);
     }, 4000);
+  };
+
+  const handleBulkEnrollNonChapter = () => {
+    if (unenrolledNonChapterKanji.length === 0) return;
+    if (unenrolledNonChapterKanji.length > BULK_ENROLL_CONFIRM_THRESHOLD) {
+      setShowBulkEnrollConfirm(true);
+      return;
+    }
+    executeBulkEnrollNonChapter();
   };
 
   const handleSelectLevel = (lvl: LevelFilter) => {
@@ -1101,7 +1119,9 @@ export function KanjiView({
                   ? ` • Minna Bab ${selectedKanji.chapter}`
                   : ''}
               </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/60 text-rose-700 dark:text-rose-300">
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${KANJI_LEVEL_BADGE_CLASSES[selectedKanji.level]}`}
+              >
                 {selectedKanji.level}
               </span>
               {selectedKanji.isCustom && (
@@ -1306,14 +1326,16 @@ export function KanjiView({
 
       <div className="space-y-4">
         {/* Level Filter Pills & Search Input */}
-        <div className="flex flex-col md:flex-row gap-3">
-          <div className="grid grid-cols-4 gap-1.5 md:w-96 shrink-0">
+        <div className="flex flex-col lg:flex-row gap-3">
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 lg:w-[490px] shrink-0">
             {(
               [
                 { id: 'ALL', label: `Semua (${levelCounts.ALL})` },
                 { id: 'N5', label: `N5 (${levelCounts.N5})` },
                 { id: 'N4', label: `N4 (${levelCounts.N4})` },
                 { id: 'N3', label: `N3 (${levelCounts.N3})` },
+                { id: 'N2', label: `N2 (${levelCounts.N2})` },
+                { id: 'N1', label: `N1 (${levelCounts.N1})` },
               ] as const
             ).map((lvl) => {
               const active = levelFilter === lvl.id;
@@ -1324,7 +1346,7 @@ export function KanjiView({
                   onClick={() => handleSelectLevel(lvl.id)}
                   className={`min-h-[44px] py-2 px-1.5 rounded-xl text-[11px] font-bold border transition-all ${
                     active
-                      ? 'bg-linear-to-r from-[#00BFA6] to-[#00897B] text-white border-transparent shadow-xs'
+                      ? KANJI_LEVEL_FILTER_ACTIVE_CLASSES[lvl.id]
                       : 'bg-white dark:bg-slate-800 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -1351,7 +1373,10 @@ export function KanjiView({
             {query && (
               <button
                 type="button"
-                onClick={() => setQuery('')}
+                onClick={() => {
+                  setQuery('');
+                  setVisibleLimit(PAGE_SIZE);
+                }}
                 aria-label="Hapus pencarian"
                 className="absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center"
               >
@@ -1372,7 +1397,7 @@ export function KanjiView({
                   {unenrolledNonChapterKanji.length} kanji non-bab belum masuk SRS
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Kanji N5–N3 tanpa nomor bab tidak otomatis terdaftar saat menyelesaikan bab Minna.
+                  Kanji N5–N1 tanpa nomor bab tidak otomatis terdaftar saat menyelesaikan bab Minna.
                 </p>
               </div>
               <button
@@ -1418,7 +1443,9 @@ export function KanjiView({
                           ? `Bab ${k.chapter}`
                           : 'Non-Bab'}
                     </span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FCE7F3] dark:bg-rose-950/70 text-[#E11D48] dark:text-rose-300 shrink-0">
+                    <span
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${KANJI_LEVEL_BADGE_CLASSES[k.level]}`}
+                    >
                       {k.level}
                     </span>
                   </div>
@@ -1445,7 +1472,7 @@ export function KanjiView({
           </div>
         ) : (
           <div className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700 rounded-2xl p-6 text-center space-y-3">
-            <SenaMascot pose="bingung" size="md" className="mx-auto" />
+            <HaruMascot pose="bingung" size="md" className="mx-auto" />
             <div className="space-y-1">
               <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
                 Kanji tidak ditemukan
@@ -1457,6 +1484,69 @@ export function KanjiView({
           </div>
         )}
       </div>
+
+      {/* Bulk Enroll Confirmation Modal */}
+      {showBulkEnrollConfirm && unenrolledNonChapterKanji.length > 0 && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bulk-enroll-confirm-title"
+          onClick={() => setShowBulkEnrollConfirm(false)}
+          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl border border-[#E2E8F0] dark:border-slate-700 p-5 space-y-4 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2
+                  id="bulk-enroll-confirm-title"
+                  className="text-base font-extrabold text-slate-900 dark:text-slate-100"
+                >
+                  Masukkan {unenrolledNonChapterKanji.length} Kanji ke SRS?
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Kamu akan memasukkan sekaligus{' '}
+                  <span className="font-bold text-slate-900 dark:text-slate-100">
+                    {unenrolledNonChapterKanji.length} kanji non-bab
+                  </span>{' '}
+                  ke daftar kartu belajar SRS.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBulkEnrollConfirm(false)}
+                aria-label="Tutup konfirmasi"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center justify-center shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/70 px-3.5 py-2.5 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed">
+              Tips: Kamu bisa memilih filter level <span className="font-bold">N5–N1</span> terlebih dahulu jika ingin belajar bertahap. Batas kartu baru harian tetap menjaga porsi belajarmu setiap hari.
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowBulkEnrollConfirm(false)}
+                className="min-h-[44px] w-1/3 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={executeBulkEnrollNonChapter}
+                className="min-h-[44px] w-2/3 py-3 px-4 rounded-xl bg-linear-to-r from-[#00BFA6] to-[#00897B] text-white text-xs font-extrabold shadow-xs hover:brightness-105 active:scale-[0.98] transition-all"
+              >
+                Ya, Masukkan Semua
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add Custom Kanji Modal */}
       {showAddModal && (
@@ -1525,6 +1615,8 @@ export function KanjiView({
                     <option value="N5">N5</option>
                     <option value="N4">N4</option>
                     <option value="N3">N3</option>
+                    <option value="N2">N2</option>
+                    <option value="N1">N1</option>
                   </select>
                 </div>
                 <div>

@@ -31,7 +31,7 @@ export interface BunpoItem {
   isCustom?: boolean;
 }
 
-export type KanjiLevel = 'N5' | 'N4' | 'N3';
+export type KanjiLevel = 'N5' | 'N4' | 'N3' | 'N2' | 'N1';
 
 export interface KanjiExample {
   word: string;

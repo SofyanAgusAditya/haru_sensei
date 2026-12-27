@@ -36,7 +36,7 @@ import {
 } from '../utils/speech';
 import { useQuizArrowNavigation } from '../hooks/useQuizArrowNavigation';
 import { QuizFooter, QuizReviewBadge } from './QuizNavControls';
-import { SenaMascot, getQuizScoreMascot } from './SenaMascot';
+import { HaruMascot, getQuizScoreMascot } from './HaruMascot';
 import { SpeakButton } from './SpeakButton';
 
 interface NumbersQuizViewProps {
@@ -704,7 +704,7 @@ export function NumbersQuizView({
   return (
     <div className="max-w-2xl mx-auto space-y-5">
       <section className="rounded-[22px] bg-linear-to-br from-[#00BFA6] to-[#00897B] p-5 text-white text-center space-y-3 shadow-md">
-        <SenaMascot pose={scoreMascot.pose} size="lg" className="mx-auto" />
+        <HaruMascot pose={scoreMascot.pose} size="lg" className="mx-auto" />
         <div>
           <p className="text-xs font-semibold text-teal-50 uppercase tracking-wider">
             Ringkasan Angka &amp; Waktu

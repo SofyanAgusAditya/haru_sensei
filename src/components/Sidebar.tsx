@@ -43,16 +43,16 @@ export function Sidebar({
           className="w-full text-left flex items-center gap-3 group"
         >
           <img
-            src={`${import.meta.env.BASE_URL}sena-logo.jpg`}
-            alt="Logo セナ先生"
+            src={`${import.meta.env.BASE_URL}haru-logo.jpg`}
+            alt="Logo はる先生"
             className="w-11 h-11 rounded-2xl object-cover shadow-xs ring-2 ring-[#00BFA6]/25 bg-white shrink-0 transition-transform group-hover:scale-[1.03]"
           />
           <div className="min-w-0">
             <p className="font-jp text-lg font-bold text-slate-900 dark:text-slate-100 leading-tight truncate">
-              セナ先生
+              はる先生
             </p>
             <p className="text-xs font-semibold text-[#00897B] dark:text-[#00BFA6] leading-tight mt-0.5 truncate">
-              Sena Sensei
+              Haru Sensei
             </p>
           </div>
         </button>

@@ -20,6 +20,9 @@ const {
 const strokesData = JSON.parse(
   fs.readFileSync(path.join(rootDir, 'src/data/kanjiStrokes.json'), 'utf8'),
 );
+const kanjiData = JSON.parse(
+  fs.readFileSync(path.join(rootDir, 'src/data/kanji.json'), 'utf8'),
+);
 
 let passed = 0;
 function runTest(name, fn) {
@@ -186,9 +189,23 @@ runTest('13. Normalisasi koordinat kanvas 300x300 ke koordinat KanjiVG 0..109 ak
   assert.equal(resampled.length, 16);
 });
 
-runTest('14. Semua 616 kanji (5.480 goresan) di kanjiStrokes.json dapat di-sample & dihitung geometrinya tanpa error', () => {
+runTest('14. Semua kanji & goresan di kanjiStrokes.json (N5–N1) dapat di-sample & dihitung geometrinya tanpa error', () => {
   const chars = Object.keys(strokesData);
-  assert.equal(chars.length, 616);
+  const minExpected = Math.floor(kanjiData.length * 0.98);
+  assert.ok(
+    chars.length >= minExpected,
+    `Expected at least ${minExpected} kanji strokes (98% of ${kanjiData.length}), got ${chars.length}`,
+  );
+  const baseChars = kanjiData
+    .filter((k) => k.level === 'N5' || k.level === 'N4' || k.level === 'N3')
+    .map((k) => k.character);
+  assert.equal(baseChars.length, 616);
+  for (const ch of baseChars) {
+    assert.ok(
+      Array.isArray(strokesData[ch]) && strokesData[ch].length > 0,
+      `Missing base N5-N3 stroke data for ${ch}`,
+    );
+  }
   let totalStrokes = 0;
   for (const ch of chars) {
     const strokes = strokesData[ch];
@@ -211,7 +228,7 @@ runTest('14. Semua 616 kanji (5.480 goresan) di kanjiStrokes.json dapat di-sampl
       assert.ok(Number.isFinite(guide.angleDeg) && guide.length > 0);
     }
   }
-  assert.equal(totalStrokes, 5480);
+  assert.ok(totalStrokes > 5480, `Expected > 5480 strokes after adding N2/N1, got ${totalStrokes}`);
 });
 
 console.log(`\nSemua ${passed} test strokeMatcher lulus (100%).`);

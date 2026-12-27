@@ -29,7 +29,7 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
   return (
     <div
       role="status"
-      aria-label="Memuat aplikasi セナ先生 (Sena Sensei)"
+      aria-label="Memuat aplikasi はる先生 (Haru Sensei)"
       className={`fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-hidden select-none bg-linear-to-br from-[#00BFA6] via-[#00A896] to-[#00897B] dark:from-[#042F2E] dark:via-[#0B4F4A] dark:to-[#0F172A] transition-all duration-400 ease-out ${
         isFadingOut
           ? 'opacity-0 scale-[1.02] pointer-events-none'
@@ -55,8 +55,8 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
           />
           <div className="relative animate-splash-logo w-32 h-32 sm:w-36 sm:h-36 rounded-3xl shadow-xl bg-white ring-4 ring-white/30 dark:ring-[#00BFA6]/30 overflow-hidden">
             <img
-              src={`${import.meta.env.BASE_URL}sena-logo.jpg`}
-              alt="Logo セナ先生 (Sena Sensei)"
+              src={`${import.meta.env.BASE_URL}haru-logo.jpg`}
+              alt="Logo はる先生 (Haru Sensei)"
               loading="eager"
               decoding="sync"
               className="w-full h-full object-cover"
@@ -67,10 +67,10 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
         {/* App title & subtitle */}
         <div className="animate-splash-fade-up mt-6 space-y-1.5">
           <h1 className="font-jp text-3xl sm:text-4xl font-bold tracking-wide text-white drop-shadow-xs">
-            セナ先生
+            はる先生
           </h1>
           <p className="text-sm font-semibold tracking-wider text-teal-50/95 dark:text-teal-200/90">
-            Sena Sensei
+            Haru Sensei
           </p>
           <p className="text-xs font-medium text-teal-100/80 dark:text-teal-300/75">
             Belajar Bahasa Jepang

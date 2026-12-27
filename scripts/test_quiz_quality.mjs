@@ -29,6 +29,7 @@ const { VOCAB_LIST, BUNPO_LIST, KANJI_LIST, SESSIONS_DATA, CHAPTERS } = chapters
 const {
   generateQuizQuestions,
   getAvailableQuestionPoolSize,
+  buildQuestionForItem,
   buildTypingQuestionForItem,
   shortenIndonesianMeaning,
 } = quizMod;
@@ -285,6 +286,60 @@ for (const category of ['vocab_main', 'vocab_reference', 'kanji']) {
     if (q.hint) {
       assert.ok(!q.hint.includes(correctOpt.mainText), `Hint leaks answer in ${q.itemId}: ${q.hint}`);
     }
+  }
+}
+
+// 2a. Audit JLPT N5-N1 Kanji pool sizes, N2 & N1 level filters, and all 2,037 kanji questions
+assert.equal(
+  getAvailableQuestionPoolSize('chapters', allChapters, 'kanji', {}, pool, 'ALL'),
+  KANJI_LIST.length,
+  'Expected ALL kanji pool size to equal KANJI_LIST.length',
+);
+for (const lvl of ['N5', 'N4', 'N3', 'N2', 'N1']) {
+  const expectedCount = KANJI_LIST.filter((k) => k.level === lvl).length;
+  assert.ok(expectedCount > 0, `Expected positive kanji count for ${lvl}`);
+  assert.equal(
+    getAvailableQuestionPoolSize('chapters', allChapters, 'kanji', {}, pool, lvl),
+    expectedCount,
+    `Expected kanji pool size ${expectedCount} for ${lvl}`,
+  );
+}
+for (const lvl of ['N2', 'N1']) {
+  const lvlQuestions = generateQuizQuestions({
+    sourceMode: 'chapters',
+    chapters: allChapters,
+    category: 'kanji',
+    count: 100,
+    srsMap: {},
+    pool,
+    kanjiLevelFilter: lvl,
+  });
+  assert.equal(lvlQuestions.length, 100, `Expected 100 questions for Kanji ${lvl}`);
+  for (const q of lvlQuestions) {
+    assert.equal(q.categoryLabel, `Kanji ${lvl}`, `Unexpected categoryLabel for ${q.itemId}: ${q.categoryLabel}`);
+    assert.equal(q.options.length, 4, `Expected 4 options for ${q.itemId}`);
+    const correctOpt = q.options.find((o) => o.id === q.correctOptionId);
+    assert.ok(correctOpt, `Missing correct option for ${q.itemId}`);
+    if (!q.optionsAreJapanese) {
+      for (const opt of q.options) {
+        assert.ok(!/[()]/.test(opt.mainText), `Indonesian option has parentheses (${q.itemId}): ${opt.mainText}`);
+        const slashParts = opt.mainText.split(/\s+\/\s+/).filter(Boolean);
+        assert.ok(slashParts.length <= 2, `Too many meanings in option (${q.itemId}): ${opt.mainText}`);
+      }
+    }
+    if (q.hint) {
+      assert.ok(!q.hint.includes(correctOpt.mainText), `Hint leaks answer in ${q.itemId}: ${q.hint}`);
+    }
+  }
+}
+for (const k of KANJI_LIST) {
+  const q = buildQuestionForItem(k.id, 'kanji', pool);
+  assert.ok(q, `Failed to build question for ${k.id}`);
+  assert.equal(q.options.length, 4, `Expected 4 options for ${k.id}`);
+  const correctOpt = q.options.find((o) => o.id === q.correctOptionId);
+  assert.ok(correctOpt, `Missing correct option for ${k.id}`);
+  if (q.hint) {
+    assert.ok(!q.hint.includes(correctOpt.mainText), `Hint leaks answer in ${k.id}: ${q.hint}`);
   }
 }
 

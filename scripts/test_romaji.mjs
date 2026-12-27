@@ -60,7 +60,7 @@ const {
   previewIntervalLabel,
   saveSrsState,
 } = srsMod;
-const { CUSTOM_DATA_STORAGE_KEY, createEmptyCustomData, saveCustomData } = customMod;
+const { CUSTOM_DATA_STORAGE_KEY, createEmptyCustomData, sanitizeCustomData, saveCustomData } = customMod;
 const { KANA_STATS_STORAGE_KEY, sanitizeKanaStats, saveKanaStats } = kanaMod;
 const {
   CONJUGATION_STATS_STORAGE_KEY,
@@ -240,4 +240,20 @@ for (let i = 0; i < 10; i++) {
 }
 passed += 3;
 
-console.log(`PASS: ${passed} assertions across romaji, SRS, storage quota warnings, backup sanitizers, and numbers 300.`);
+// 7. Custom Kanji N2/N1 preservation in sanitizeCustomData
+const sanitizedCustom = sanitizeCustomData({
+  vocab: [],
+  bunpo: [],
+  kanji: [
+    { id: 'c-n2', character: '雲', level: 'N2', meaning: 'awan', onyomi: ['ウン'], kunyomi: ['くも'], examples: [] },
+    { id: 'c-n1', character: '票', level: 'N1', meaning: 'suara', onyomi: ['ヒョウ'], kunyomi: [], examples: [] },
+    { id: 'c-bad', character: '火', level: 'N9', meaning: 'api', onyomi: [], kunyomi: [], examples: [] },
+  ],
+});
+assert.equal(sanitizedCustom.kanji.length, 3);
+assert.equal(sanitizedCustom.kanji[0].level, 'N2');
+assert.equal(sanitizedCustom.kanji[1].level, 'N1');
+assert.equal(sanitizedCustom.kanji[2].level, 'N5');
+passed += 4;
+
+console.log(`PASS: ${passed} assertions across romaji, SRS, storage quota warnings, backup sanitizers, numbers 300, and custom N2/N1 kanji.`);

@@ -40,6 +40,7 @@ import type {
   UserProgress,
 } from '../types/learning';
 import { triggerHaptic } from '../utils/haptic';
+import { KANJI_LEVEL_FILTER_ACTIVE_CLASSES } from '../utils/kanjiLevelStyle';
 import {
   MAX_QUIZ_QUESTION_COUNT,
   MIN_QUIZ_QUESTION_COUNT,
@@ -81,7 +82,7 @@ import { ConjugationQuizView } from './ConjugationQuizView';
 import { KanjiWritingQuizView } from './KanjiWritingQuizView';
 import { NumbersQuizView } from './NumbersQuizView';
 import { QuizFooter, QuizReviewBadge } from './QuizNavControls';
-import { SenaMascot, getQuizScoreMascot } from './SenaMascot';
+import { HaruMascot, getQuizScoreMascot } from './HaruMascot';
 import { SpeakButton } from './SpeakButton';
 
 interface QuizViewProps {
@@ -1032,7 +1033,7 @@ export function QuizView({
             </section>
           ) : (
             <section className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700/80 rounded-2xl p-6 text-center space-y-3 shadow-2xs">
-              <SenaMascot pose="tersipu" size="md" className="mx-auto" />
+              <HaruMascot pose="tersipu" size="md" className="mx-auto" />
               <div className="space-y-1">
                 <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
                   Belum ada materi yang sering salah!
@@ -1203,13 +1204,15 @@ export function QuizView({
                     <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
                       Level Kanji JLPT ({dataPool.kanji.length} total)
                     </p>
-                    <div className="grid grid-cols-4 gap-1.5">
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                       {(
                         [
                           { id: 'ALL', label: 'Semua' },
                           { id: 'N5', label: 'N5' },
                           { id: 'N4', label: 'N4' },
                           { id: 'N3', label: 'N3' },
+                          { id: 'N2', label: 'N2' },
+                          { id: 'N1', label: 'N1' },
                         ] as const
                       ).map((lvl) => (
                         <button
@@ -1218,7 +1221,7 @@ export function QuizView({
                           onClick={() => setKanjiLevelFilter(lvl.id)}
                           className={`min-h-[44px] py-2 rounded-xl text-xs font-bold border transition-all ${
                             kanjiLevelFilter === lvl.id
-                              ? 'bg-[#FCE7F3] dark:bg-rose-950/60 border-rose-400 text-[#E11D48] dark:text-rose-300'
+                              ? KANJI_LEVEL_FILTER_ACTIVE_CLASSES[lvl.id]
                               : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
                           }`}
                         >
@@ -2277,7 +2280,7 @@ export function QuizView({
   return (
     <div className="max-w-2xl mx-auto space-y-5">
       <section className="rounded-[22px] bg-linear-to-br from-[#00BFA6] to-[#00897B] p-5 text-white text-center space-y-3 shadow-md">
-        <SenaMascot pose={scoreMascot.pose} size="lg" className="mx-auto" />
+        <HaruMascot pose={scoreMascot.pose} size="lg" className="mx-auto" />
         <div>
           <p className="text-xs font-semibold text-teal-50 uppercase tracking-wider">
             Ringkasan Hasil Quiz

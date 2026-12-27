@@ -857,7 +857,7 @@ export function HomeView({
               Kanji
             </p>
             <p className="text-xs font-medium text-rose-900/80 dark:text-rose-200/80 mt-0.5">
-              {dataPool.kanji.length} kanji N5–N3
+              {dataPool.kanji.length} kanji N5–N1
             </p>
           </button>
 

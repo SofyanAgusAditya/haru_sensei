@@ -14,7 +14,7 @@ import type {
   MinnaLevel,
   UserProgress,
 } from '../types/learning';
-import { SenaMascot } from './SenaMascot';
+import { HaruMascot } from './HaruMascot';
 import { SpeakButton } from './SpeakButton';
 
 interface BunpoViewProps {
@@ -286,7 +286,7 @@ export function BunpoView({
 
         {filteredBunpo.length === 0 ? (
           <div className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700 rounded-2xl p-6 text-center space-y-3">
-            <SenaMascot pose="bingung" size="md" className="mx-auto" />
+            <HaruMascot pose="bingung" size="md" className="mx-auto" />
             <div className="space-y-1">
               <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
                 Belum ada pola bunpou di filter ini

@@ -246,15 +246,15 @@ export function ProfileView({
 
   const handleExport = async () => {
     const json = onExportBackup();
-    const filename = `sena-sensei-backup-${getLocalDateString()}.json`;
+    const filename = `haru-sensei-backup-${getLocalDateString()}.json`;
 
     if (canUseWebShare) {
       try {
         const file = new File([json], filename, { type: 'application/json' });
         if (navigator.canShare({ files: [file] })) {
           await navigator.share({
-            title: 'Backup Progres セナ先生 (Sena Sensei)',
-            text: 'File backup progres belajar セナ先生 (Sena Sensei).',
+            title: 'Backup Progres はる先生 (Haru Sensei)',
+            text: 'File backup progres belajar はる先生 (Haru Sensei).',
             files: [file],
           });
           onMarkBackupCompleted();
@@ -1014,8 +1014,8 @@ export function ProfileView({
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <img
-                src={`${import.meta.env.BASE_URL}sena-logo.jpg`}
-                alt="Logo セナ先生"
+                src={`${import.meta.env.BASE_URL}haru-logo.jpg`}
+                alt="Logo はる先生"
                 className="w-11 h-11 rounded-xl object-cover shadow-2xs ring-2 ring-[#00BFA6]/25 bg-white shrink-0"
               />
               <div className="min-w-0">
