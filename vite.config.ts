@@ -95,6 +95,7 @@ export default defineConfig(({ command }) => {
             "**/version.json",
             "version.json",
           ],
+          navigateFallbackDenylist: [/panduan\.html/i],
           runtimeCaching: [
             {
               urlPattern: /\/version\.json(\?.*)?$/i,
