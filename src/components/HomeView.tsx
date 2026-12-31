@@ -23,6 +23,7 @@ import {
 } from '../data/chapters';
 import { getTodaySrsSummary, getWrongCount } from '../services/srsService';
 import { VERBS_LIST, conjugateVerb } from '../utils/conjugation';
+import { VOCAB_EXTRA_COUNT } from '../utils/vocabExtraLoader';
 import type {
   LearningDataPool,
   SrsStoreMap,
@@ -179,6 +180,7 @@ export function HomeView({
   const readyChapters = CHAPTERS.filter((c) =>
     chapterHasData(c.chapter, dataPool),
   );
+  const totalVocabCount = dataPool.vocab.length + VOCAB_EXTRA_COUNT;
   const nextChapter =
     readyChapters.find((c) => !progress.completedChapters.includes(c.chapter))
       ?.chapter ??
@@ -567,9 +569,27 @@ export function HomeView({
                 })}
               </div>
             ) : (
-              <p className="px-3.5 py-3 text-xs text-slate-500 dark:text-slate-400">
-                Coba kata kunci lain dalam huruf Jepang, romaji/furigana, atau arti bahasa Indonesia.
-              </p>
+              <div className="px-3.5 py-3 space-y-2.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Tidak ada hasil di materi Minna. Kosakata JLPT N5–N1 tersedia di Daftar Kosakata lengkap.
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenSubView({
+                      type: 'vocab',
+                      initialQuery: trimmedQuickQuery,
+                    })
+                  }
+                  className="min-h-[40px] w-full sm:w-auto px-3.5 py-2 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-200/80 dark:border-purple-800/70 text-xs font-bold text-purple-700 dark:text-purple-300 inline-flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                >
+                  <Search className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Cari di Daftar Kosakata (
+                    {totalVocabCount.toLocaleString('id-ID')} kata)
+                  </span>
+                </button>
+              </div>
             )}
 
             {(quickSearchResult.counts.vocab >
@@ -577,7 +597,9 @@ export function HomeView({
               quickSearchResult.counts.kanji >
                 quickSearchResult.shownCounts.kanji ||
               quickSearchResult.counts.bunpo >
-                quickSearchResult.shownCounts.bunpo) && (
+                quickSearchResult.shownCounts.bunpo ||
+              (quickSearchResult.totalCount > 0 &&
+                quickSearchResult.counts.vocab === 0)) && (
               <div className="px-3.5 py-2.5 bg-slate-50/70 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-700/70 flex items-center gap-2 flex-wrap">
                 {quickSearchResult.counts.vocab >
                   quickSearchResult.shownCounts.vocab && (
@@ -594,6 +616,22 @@ export function HomeView({
                     Lihat semua Kosakata ({quickSearchResult.counts.vocab})
                   </button>
                 )}
+                {quickSearchResult.totalCount > 0 &&
+                  quickSearchResult.counts.vocab === 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenSubView({
+                          type: 'vocab',
+                          initialQuery: trimmedQuickQuery,
+                        })
+                      }
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-200/80 dark:border-purple-800/70 text-[11px] font-bold text-purple-700 dark:text-purple-300 active:scale-95 transition-transform"
+                    >
+                      Cari di Daftar Kosakata (
+                      {totalVocabCount.toLocaleString('id-ID')} kata)
+                    </button>
+                  )}
                 {quickSearchResult.counts.kanji >
                   quickSearchResult.shownCounts.kanji && (
                   <button
@@ -817,7 +855,7 @@ export function HomeView({
               Kosakata
             </p>
             <p className="text-xs font-medium text-purple-800/80 dark:text-purple-200/80 mt-0.5">
-              {dataPool.vocab.length} kata tersedia
+              {totalVocabCount.toLocaleString('id-ID')} kata tersedia
             </p>
           </button>
 

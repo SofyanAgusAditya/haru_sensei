@@ -26,6 +26,9 @@ export default defineConfig(({ command }) => {
             if (normalized.endsWith("/src/data/vocab.json")) {
               return "data-vocab";
             }
+            if (normalized.endsWith("/src/data/vocabExtra.json")) {
+              return "data-vocab-extra";
+            }
             if (normalized.endsWith("/src/data/kanji.json")) {
               return "data-kanji";
             }

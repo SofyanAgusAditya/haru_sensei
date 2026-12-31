@@ -435,10 +435,12 @@ export function App() {
             <VocabView
               vocabList={dataPool.vocab}
               progress={progress}
+              srsMap={srsMap}
               initialQuery={subView.initialQuery}
               onBack={handleCloseSubView}
               onSetShowFurigana={setShowFurigana}
               onToggleBookmarkVocab={toggleBookmarkVocab}
+              onEnrollVocabToSrs={(vocabId) => enrollSrsItem(vocabId, 'vocab')}
               onAddCustomVocab={addCustomVocab}
               onDeleteCustomVocab={deleteCustomVocab}
             />

@@ -128,20 +128,23 @@ def report_sessions(sessions: dict[str, Any]) -> None:
     )
 
 
-def report_duplicate_ids(datasets: dict[str, list[dict[str, Any]]]) -> None:
+def report_duplicate_ids(datasets: dict[str, list[dict[str, Any]]]) -> bool:
     print_header("2. PEMERIKSAAN ID DUPLIKAT")
     global_ids: dict[str, list[str]] = defaultdict(list)
+    has_error = False
 
     for name, items in datasets.items():
         local_counts = Counter(str(item.get("id", "")) for item in items)
         local_dups = {item_id: cnt for item_id, cnt in local_counts.items() if cnt > 1}
         missing_id = local_counts.get("", 0)
+        if local_dups or missing_id:
+            has_error = True
         for item in items:
             item_id = str(item.get("id", ""))
             if item_id:
                 global_ids[item_id].append(name)
 
-        print(f"  - {name:<8} ({len(items):>4} item): ID duplikat internal = {len(local_dups)}, ID kosong = {missing_id}")
+        print(f"  - {name:<10} ({len(items):>4} item): ID duplikat internal = {len(local_dups)}, ID kosong = {missing_id}")
         if local_dups:
             sample = list(local_dups.items())[:10]
             print(f"      Contoh duplikat: {sample}")
@@ -151,9 +154,12 @@ def report_duplicate_ids(datasets: dict[str, list[dict[str, Any]]]) -> None:
         for item_id, srcs in global_ids.items()
         if len(srcs) > 1
     }
+    if cross_dups:
+        has_error = True
     print(f"  - Lintas seluruh dataset: {len(cross_dups)} ID duplikat global")
     if cross_dups:
         print(f"      Contoh duplikat global: {list(cross_dups.items())[:10]}")
+    return has_error
 
 
 def report_duplicate_vocab(vocab: list[dict[str, Any]]) -> None:
@@ -364,6 +370,64 @@ def report_missing_furigana(
     print(f"    - Kanji tanpa onyomi maupun kunyomi                : {len(kanji_no_yomi)}")
 
 
+def report_vocab_extra(vocab_extra: list[dict[str, Any]]) -> bool:
+    print_header("7. VALIDASI KOSAKATA TAMBAHAN JLPT (vocabExtra.json)")
+
+    valid_levels = ("N5", "N4", "N3", "N2", "N1")
+    level_counts: Counter[str] = Counter(str(v.get("jlpt", "")) for v in vocab_extra)
+    invalid_levels = [v for v in vocab_extra if v.get("jlpt") not in valid_levels]
+
+    id_counts = Counter(str(v.get("id", "")).strip() for v in vocab_extra)
+    missing_id = id_counts.get("", 0)
+    dup_ids = {k: c for k, c in id_counts.items() if k and c > 1}
+
+    pair_counts = Counter(
+        (str(v.get("japanese", "")).strip(), str(v.get("furigana", "")).strip())
+        for v in vocab_extra
+    )
+    dup_pairs = {pair: c for pair, c in pair_counts.items() if c > 1}
+
+    missing_jp = [v for v in vocab_extra if is_blank(v.get("japanese"))]
+    missing_furi = [v for v in vocab_extra if is_blank(v.get("furigana"))]
+    furi_has_kanji = [
+        v for v in vocab_extra if KANJI_CHAR_RE.search(str(v.get("furigana", "")))
+    ]
+    kanji_furi_same = [
+        v
+        for v in vocab_extra
+        if KANJI_CHAR_RE.search(str(v.get("japanese", "")))
+        and not is_blank(v.get("furigana"))
+        and str(v.get("furigana")).strip() == str(v.get("japanese")).strip()
+    ]
+    missing_meaning = [v for v in vocab_extra if is_blank(v.get("meaning"))]
+
+    print(f"  - Total entri vocabExtra                  : {len(vocab_extra)}")
+    for lvl in valid_levels:
+        print(f"      * {lvl}: {level_counts.get(lvl, 0):>4} kata")
+    print(f"  - Level JLPT tidak valid                  : {len(invalid_levels)}")
+    print(f"  - ID kosong / duplikat internal           : {missing_id} / {len(dup_ids)}")
+    print(f"  - Duplikat internal (japanese+furigana)   : {len(dup_pairs)}")
+    print(f"  - Field 'japanese' kosong/hilang          : {len(missing_jp)}")
+    print(f"  - Field 'furigana' kosong/hilang          : {len(missing_furi)}")
+    print(f"  - Field 'furigana' mengandung kanji       : {len(furi_has_kanji)}")
+    print(f"  - Kata berkanji dengan furigana==japanese : {len(kanji_furi_same)}")
+    print(f"  - Field 'meaning' kosong/hilang           : {len(missing_meaning)}")
+
+    return any(
+        (
+            invalid_levels,
+            missing_id,
+            dup_ids,
+            dup_pairs,
+            missing_jp,
+            missing_furi,
+            furi_has_kanji,
+            kanji_furi_same,
+            missing_meaning,
+        )
+    )
+
+
 def main() -> int:
     json_files = sorted(DATA_DIR.glob("*.json"))
     if not json_files:
@@ -371,6 +435,11 @@ def main() -> int:
         return 1
 
     vocab = load_json(DATA_DIR / "vocab.json")
+    vocab_extra_path = DATA_DIR / "vocabExtra.json"
+    if not vocab_extra_path.exists():
+        print(f"Error: Berkas wajib tidak ditemukan: {vocab_extra_path}", file=sys.stderr)
+        return 1
+    vocab_extra = load_json(vocab_extra_path)
     kanji = load_json(DATA_DIR / "kanji.json")
     bunpo = load_json(DATA_DIR / "bunpo.json")
     sessions = load_json(DATA_DIR / "sessions.json")
@@ -380,9 +449,10 @@ def main() -> int:
     print(f"Berkas JSON ditemukan ({len(json_files)}): {', '.join(p.name for p in json_files)}")
 
     report_sessions(sessions)
-    report_duplicate_ids(
+    dup_id_error = report_duplicate_ids(
         {
             "vocab": vocab,
+            "vocabExtra": vocab_extra,
             "kanji": kanji,
             "bunpo": bunpo,
             "choukai": sessions.get("choukai", []),
@@ -396,8 +466,9 @@ def main() -> int:
     )
     report_kanji_without_chapter(kanji)
     report_missing_furigana(vocab, kanji, bunpo, sessions)
+    vocab_extra_error = report_vocab_extra(vocab_extra)
     print()
-    return 0
+    return 1 if (dup_id_error or vocab_extra_error) else 0
 
 
 if __name__ == "__main__":

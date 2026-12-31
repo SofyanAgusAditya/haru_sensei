@@ -21,6 +21,7 @@ const jiti = createJiti(import.meta.url, { interopDefault: true });
 
 const chaptersMod = await jiti.import(path.join(rootDir, 'src/data/chapters.ts'));
 const quizMod = await jiti.import(path.join(rootDir, 'src/utils/quizGenerator.ts'));
+const vocabExtraLoaderMod = await jiti.import(path.join(rootDir, 'src/utils/vocabExtraLoader.ts'));
 const sentenceQuizMod = await jiti.import(path.join(rootDir, 'src/utils/sentenceQuizGenerator.ts'));
 const conjugationMod = await jiti.import(path.join(rootDir, 'src/utils/conjugation.ts'));
 const romajiMod = await jiti.import(path.join(rootDir, 'src/utils/romajiToKana.ts'));
@@ -29,18 +30,28 @@ const { VOCAB_LIST, BUNPO_LIST, KANJI_LIST, SESSIONS_DATA, CHAPTERS } = chapters
 const {
   generateQuizQuestions,
   getAvailableQuestionPoolSize,
+  getAvailableTypingPoolSize,
+  generateTypingQuizQuestions,
   buildQuestionForItem,
   buildTypingQuestionForItem,
   shortenIndonesianMeaning,
 } = quizMod;
+const { VOCAB_EXTRA_COUNT, VOCAB_EXTRA_LEVEL_COUNTS } = vocabExtraLoaderMod;
 const { generateParticleQuestions, generateSentenceOrderQuestions, splitSentenceIntoChunks } = sentenceQuizMod;
 const { VERBS_LIST, conjugateVerb, getPoliteConjugationVariant } = conjugationMod;
 const { isTypingAnswerCorrect } = romajiMod;
 
+const vocabExtra = JSON.parse(
+  fs.readFileSync(path.join(rootDir, 'src/data/vocabExtra.json'), 'utf8')
+);
 const pool = {
   vocab: VOCAB_LIST,
   bunpo: BUNPO_LIST,
   kanji: KANJI_LIST,
+};
+const poolWithExtra = {
+  ...pool,
+  vocabExtra,
 };
 const allChapters = CHAPTERS.map((c) => c.chapter);
 
@@ -255,7 +266,7 @@ const allowedPrompts = {
   id_to_kanji: 'Pilih Kanji untuk:',
 };
 
-for (const category of ['vocab_main', 'vocab_reference', 'kanji']) {
+for (const category of ['kotoba', 'kanji']) {
   const questions = generateQuizQuestions({
     sourceMode: 'chapters',
     chapters: allChapters,
@@ -285,6 +296,179 @@ for (const category of ['vocab_main', 'vocab_reference', 'kanji']) {
     }
     if (q.hint) {
       assert.ok(!q.hint.includes(correctOpt.mainText), `Hint leaks answer in ${q.itemId}: ${q.hint}`);
+    }
+  }
+}
+
+// 2a-extra. Audit VOCAB_EXTRA_COUNT, unified Kotoba (Minna main+reference), and JLPT N5-N1 Kotoba (Choice, Typing, Dictation)
+assert.equal(VOCAB_EXTRA_COUNT, vocabExtra.length, `Expected VOCAB_EXTRA_COUNT ${vocabExtra.length}`);
+assert.equal(VOCAB_LIST.length + VOCAB_EXTRA_COUNT, 8551, 'Expected total Kotoba 8,551');
+for (const lvl of ['N5', 'N4', 'N3', 'N2', 'N1']) {
+  const actualCount = vocabExtra.filter((item) => item.jlpt === lvl).length;
+  assert.equal(
+    VOCAB_EXTRA_LEVEL_COUNTS[lvl],
+    actualCount,
+    `Expected VOCAB_EXTRA_LEVEL_COUNTS[${lvl}] === ${actualCount}`
+  );
+}
+
+const allMinnaUniqueCount = new Set(
+  VOCAB_LIST.map((v) => `${v.japanese.trim()}||${v.furigana.trim()}`)
+).size;
+assert.equal(
+  getAvailableQuestionPoolSize('chapters', allChapters, 'kotoba', {}, pool, 'ALL', 'minna'),
+  allMinnaUniqueCount,
+  `Expected unified Minna kotoba pool size ${allMinnaUniqueCount}`
+);
+
+const vocabById = new Map(VOCAB_LIST.map((v) => [v.id, v]));
+const bab1KotobaQuestions = generateQuizQuestions({
+  sourceMode: 'chapters',
+  chapters: [1],
+  category: 'kotoba',
+  count: 100,
+  srsMap: {},
+  pool,
+  kotobaSource: 'minna',
+});
+assert.ok(bab1KotobaQuestions.length > 0, 'Expected Bab 1 kotoba questions');
+const bab1Categories = new Set();
+for (const q of bab1KotobaQuestions) {
+  assert.equal(q.categoryLabel, 'Kotoba', `Unexpected Minna kotoba categoryLabel: ${q.categoryLabel}`);
+  const src = vocabById.get(q.itemId);
+  assert.ok(src, `Missing Bab 1 vocab source item ${q.itemId}`);
+  bab1Categories.add(src.category);
+}
+assert.ok(
+  bab1Categories.has('main') && bab1Categories.has('reference'),
+  `Unified Bab 1 kotoba must include both main and reference: ${[...bab1Categories]}`
+);
+
+assert.equal(
+  getAvailableQuestionPoolSize('chapters', [], 'kotoba', {}, poolWithExtra, 'ALL', 'jlpt', 'ALL'),
+  vocabExtra.length,
+  `Expected JLPT ALL kotoba pool size ${vocabExtra.length}`
+);
+for (const lvl of ['N5', 'N4', 'N3', 'N2', 'N1']) {
+  const expectedCount = VOCAB_EXTRA_LEVEL_COUNTS[lvl];
+  assert.equal(
+    getAvailableQuestionPoolSize('chapters', [], 'kotoba', {}, poolWithExtra, 'ALL', 'jlpt', lvl),
+    expectedCount,
+    `Expected JLPT ${lvl} kotoba pool size ${expectedCount}`
+  );
+  const jlptChoiceQuestions = generateQuizQuestions({
+    sourceMode: 'chapters',
+    chapters: [],
+    category: 'kotoba',
+    count: 50,
+    srsMap: {},
+    pool: poolWithExtra,
+    kotobaSource: 'jlpt',
+    kotobaJlptFilter: lvl,
+  });
+  assert.equal(jlptChoiceQuestions.length, 50, `Expected 50 JLPT ${lvl} kotoba choice questions`);
+  for (const q of jlptChoiceQuestions) {
+    assert.equal(q.categoryLabel, `Kotoba ${lvl}`, `Unexpected categoryLabel for ${q.itemId}: ${q.categoryLabel}`);
+    assert.equal(q.chapter, undefined, `JLPT question ${q.itemId} should not have Minna chapter`);
+    assert.equal(q.options.length, 4, `Expected 4 options for ${q.itemId}`);
+    const correctOpt = q.options.find((o) => o.id === q.correctOptionId);
+    assert.ok(correctOpt, `Missing correct option for ${q.itemId}`);
+    if (!q.optionsAreJapanese) {
+      for (const opt of q.options) {
+        assert.ok(!/[()]/.test(opt.mainText), `Indonesian option has parentheses (${q.itemId}): ${opt.mainText}`);
+        const slashParts = opt.mainText.split(/\s+\/\s+/).filter(Boolean);
+        assert.ok(slashParts.length <= 2, `Too many meanings in option (${q.itemId}): ${opt.mainText}`);
+      }
+    }
+    if (q.hint) {
+      assert.ok(!q.hint.includes(correctOpt.mainText), `Hint leaks answer in ${q.itemId}: ${q.hint}`);
+    }
+  }
+}
+
+const jlptAllQuestions = generateQuizQuestions({
+  sourceMode: 'chapters',
+  chapters: [],
+  category: 'kotoba',
+  count: 50,
+  srsMap: {},
+  pool: poolWithExtra,
+  kotobaSource: 'jlpt',
+  kotobaJlptFilter: 'ALL',
+});
+assert.equal(jlptAllQuestions.length, 50, 'Expected 50 JLPT ALL kotoba choice questions');
+
+for (const singleKanaId of ['vx-n4-0001', 'vx-n3-0890', 'vx-n3-1007']) {
+  for (let i = 0; i < 8; i++) {
+    const q = buildQuestionForItem(singleKanaId, 'vocab', poolWithExtra);
+    assert.ok(q, `Expected question for ${singleKanaId}`);
+    const correctOpt = q.options.find((o) => o.id === q.correctOptionId);
+    assert.ok(correctOpt, `Missing correct option for ${singleKanaId}`);
+    if (q.hint) {
+      assert.ok(!q.hint.includes(correctOpt.mainText), `Single-kana hint leaks answer in ${singleKanaId}: ${q.hint}`);
+    }
+  }
+}
+
+// Typing & Dictation for unified Minna and JLPT N5-N1
+assert.equal(
+  getAvailableTypingPoolSize('chapters', allChapters, {}, pool, 'minna'),
+  allMinnaUniqueCount,
+  `Expected unified Minna typing pool size ${allMinnaUniqueCount}`
+);
+const bab1TypingQuestions = generateTypingQuizQuestions({
+  mode: 'typing',
+  sourceMode: 'chapters',
+  chapters: [1],
+  count: 100,
+  srsMap: {},
+  pool,
+  kotobaSource: 'minna',
+});
+const bab1TypingCats = new Set();
+for (const tq of bab1TypingQuestions) {
+  assert.equal(tq.categoryLabel, 'Kotoba', `Unexpected Minna typing categoryLabel: ${tq.categoryLabel}`);
+  const src = vocabById.get(tq.itemId);
+  assert.ok(src, `Missing Bab 1 typing vocab source item ${tq.itemId}`);
+  bab1TypingCats.add(src.category);
+}
+assert.ok(
+  bab1TypingCats.has('main') && bab1TypingCats.has('reference'),
+  `Unified Bab 1 typing must include both main and reference: ${[...bab1TypingCats]}`
+);
+
+assert.equal(
+  getAvailableTypingPoolSize('chapters', [], {}, poolWithExtra, 'jlpt', 'ALL'),
+  vocabExtra.length,
+  `Expected JLPT ALL typing pool size ${vocabExtra.length}`
+);
+for (const lvl of ['N5', 'N4', 'N3', 'N2', 'N1']) {
+  assert.equal(
+    getAvailableTypingPoolSize('chapters', [], {}, poolWithExtra, 'jlpt', lvl),
+    VOCAB_EXTRA_LEVEL_COUNTS[lvl],
+    `Expected JLPT ${lvl} typing pool size ${VOCAB_EXTRA_LEVEL_COUNTS[lvl]}`
+  );
+  for (const mode of ['typing', 'dictation']) {
+    const tqs = generateTypingQuizQuestions({
+      mode,
+      sourceMode: 'chapters',
+      chapters: [],
+      count: 20,
+      srsMap: {},
+      pool: poolWithExtra,
+      kotobaSource: 'jlpt',
+      kotobaJlptFilter: lvl,
+    });
+    assert.equal(tqs.length, 20, `Expected 20 JLPT ${lvl} ${mode} questions`);
+    for (const tq of tqs) {
+      assert.equal(tq.categoryLabel, `Kotoba ${lvl}`, `Unexpected ${mode} categoryLabel: ${tq.categoryLabel}`);
+      assert.equal(tq.chapter, undefined, `JLPT ${mode} question ${tq.itemId} should not have chapter`);
+      assert.ok(tq.audioText && tq.audioText.trim().length > 0, `Missing audioText for ${tq.itemId}`);
+      assert.equal(
+        isTypingAnswerCorrect(tq.furigana, tq.japanese, tq.furigana, tq.acceptedExtraAnswers),
+        true,
+        `Typing validation failed for ${tq.itemId} (${tq.japanese} / ${tq.furigana})`
+      );
     }
   }
 }
@@ -589,7 +773,7 @@ for (const [idx, q] of [flagship, bunpoMinna1, bunpoMinna2].entries()) {
 const vocabSamplesRaw = generateQuizQuestions({
   sourceMode: 'chapters',
   chapters: [4, 14, 28, 32],
-  category: 'vocab_main',
+  category: 'kotoba',
   count: 40,
   srsMap: {},
   pool,

@@ -1112,6 +1112,19 @@ export function ProfileView({
               </button>
             )}
           </div>
+
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-700/70 space-y-1">
+            <p className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+              Sumber Data &amp; Lisensi
+            </p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              Kosakata JLPT N5–N1 tambahan bersumber dari OpenJLPT, yomitan-jlpt-vocab, daftar JLPT Jonathan Waller, kamus JMdict (EDRDG), dan terjemahan Bahasa Indonesia oleh JaIsho di bawah lisensi{' '}
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                CC BY-SA 4.0
+              </span>
+              .
+            </p>
+          </div>
         </div>
       </section>
 

@@ -13,8 +13,10 @@ import {
   Keyboard,
   Lightbulb,
   ListChecks,
+  Loader2,
   PenTool,
   Puzzle,
+  RefreshCw,
   Repeat,
   RotateCcw,
   SlidersHorizontal,
@@ -28,7 +30,9 @@ import { CHAPTERS, chapterHasData } from '../data/chapters';
 import { getTodaySrsSummary, getWrongCount } from '../services/srsService';
 import type {
   ActivityCategory,
+  JlptLevel,
   KanjiLevel,
+  KotobaQuizSource,
   LearningDataPool,
   QuizCategory,
   QuizMode,
@@ -36,11 +40,21 @@ import type {
   SentenceSourceFilter,
   SrsItemType,
   SrsStoreMap,
-  TypingVocabFilter,
   UserProgress,
+  VocabExtraItem,
 } from '../types/learning';
 import { triggerHaptic } from '../utils/haptic';
-import { KANJI_LEVEL_FILTER_ACTIVE_CLASSES } from '../utils/kanjiLevelStyle';
+import {
+  KANJI_LEVELS,
+  KANJI_LEVEL_FILTER_ACTIVE_CLASSES,
+} from '../utils/kanjiLevelStyle';
+import {
+  VOCAB_EXTRA_COUNT,
+  VOCAB_EXTRA_LEVEL_COUNTS,
+  getCachedVocabExtra,
+  isVocabExtraId,
+  loadVocabExtra,
+} from '../utils/vocabExtraLoader';
 import {
   MAX_QUIZ_QUESTION_COUNT,
   MIN_QUIZ_QUESTION_COUNT,
@@ -190,16 +204,14 @@ const QUIZ_MODE_OPTIONS: {
 
 const CATEGORY_OPTIONS: { id: QuizCategory; label: string }[] = [
   { id: 'mixed', label: 'Campuran' },
-  { id: 'vocab_main', label: 'Kosakata Utama' },
-  { id: 'vocab_reference', label: 'Kata Referensi' },
+  { id: 'kotoba', label: 'Kotoba' },
   { id: 'kanji', label: 'Kanji' },
   { id: 'bunpo', label: 'Bunpou' },
 ];
 
-const TYPING_FILTER_OPTIONS: { id: TypingVocabFilter; label: string }[] = [
-  { id: 'all', label: 'Semua Kosakata' },
-  { id: 'main', label: 'Kosakata Utama' },
-  { id: 'reference', label: 'Kata Referensi' },
+const KOTOBA_SOURCE_OPTIONS: { id: KotobaQuizSource; label: string }[] = [
+  { id: 'minna', label: 'Bab Minna (1–50)' },
+  { id: 'jlpt', label: 'JLPT (N5–N1)' },
 ];
 
 const SENTENCE_SOURCE_OPTIONS: { id: SentenceSourceFilter; label: string }[] = [
@@ -220,6 +232,37 @@ export function QuizView({
   onOpenReview,
   onQuizPlayingChange,
 }: QuizViewProps) {
+  const [vocabExtra, setVocabExtra] = useState<VocabExtraItem[] | null>(() =>
+    getCachedVocabExtra(),
+  );
+  const needsVocabExtraForWrong = useMemo(
+    () =>
+      Object.values(srsMap).some(
+        (item) =>
+          item.itemType === 'vocab' &&
+          !item.suspended &&
+          item.wrongCount > 0 &&
+          isVocabExtraId(item.itemId),
+      ),
+    [srsMap],
+  );
+  const [isVocabExtraLoading, setIsVocabExtraLoading] = useState<boolean>(
+    () => needsVocabExtraForWrong && getCachedVocabExtra() === null,
+  );
+  const [vocabExtraError, setVocabExtraError] = useState(false);
+  const [vocabExtraLoadAttempt, setVocabExtraLoadAttempt] = useState(0);
+
+  const handleRetryVocabExtra = () => {
+    setVocabExtraError(false);
+    setIsVocabExtraLoading(true);
+    setVocabExtraLoadAttempt((n) => n + 1);
+  };
+
+  const effectivePool = useMemo<LearningDataPool>(
+    () => (vocabExtra ? { ...dataPool, vocabExtra } : dataPool),
+    [dataPool, vocabExtra],
+  );
+
   const readyChapters = useMemo(
     () => CHAPTERS.filter((c) => chapterHasData(c.chapter, dataPool)),
     [dataPool],
@@ -239,8 +282,10 @@ export function QuizView({
   const [kanjiLevelFilter, setKanjiLevelFilter] = useState<'ALL' | KanjiLevel>(
     'ALL',
   );
-  const [typingVocabFilter, setTypingVocabFilter] =
-    useState<TypingVocabFilter>('all');
+  const [kotobaSource, setKotobaSource] = useState<KotobaQuizSource>('minna');
+  const [kotobaJlptFilter, setKotobaJlptFilter] = useState<'ALL' | JlptLevel>(
+    'ALL',
+  );
   const [sentenceSourceFilter, setSentenceSourceFilter] =
     useState<SentenceSourceFilter>('all');
   const [countMode, setCountMode] = useState<'preset' | 'custom'>('preset');
@@ -248,6 +293,51 @@ export function QuizView({
   const [customCountInput, setCustomCountInput] = useState<string>('25');
   const [hardMode, setHardMode] = useState<boolean>(false);
   const [showChapterPicker, setShowChapterPicker] = useState<boolean>(false);
+
+  const isKotobaJlptSelected =
+    sourceMode === 'chapters' &&
+    kotobaSource === 'jlpt' &&
+    ((quizMode === 'choice' && selectedCategory === 'kotoba') ||
+      quizMode === 'typing' ||
+      quizMode === 'dictation');
+
+  const shouldLoadVocabExtra = needsVocabExtraForWrong || isKotobaJlptSelected;
+
+  useEffect(() => {
+    if (!shouldLoadVocabExtra || vocabExtra !== null) {
+      setIsVocabExtraLoading(false);
+      return;
+    }
+
+    const cached = getCachedVocabExtra();
+    if (cached) {
+      setVocabExtra(cached);
+      setIsVocabExtraLoading(false);
+      setVocabExtraError(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsVocabExtraLoading(true);
+    setVocabExtraError(false);
+
+    loadVocabExtra()
+      .then((items) => {
+        if (cancelled) return;
+        setVocabExtra(items);
+        setIsVocabExtraLoading(false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setVocabExtraError(true);
+        setIsVocabExtraLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      setIsVocabExtraLoading(false);
+    };
+  }, [shouldLoadVocabExtra, vocabExtra, vocabExtraLoadAttempt]);
 
   // Active quiz state
   const [questions, setQuestions] = useState<ActiveQuizQuestion[]>([]);
@@ -396,23 +486,45 @@ export function QuizView({
   const isSentenceMode =
     quizMode === 'particle' || quizMode === 'sentence_order';
 
+  const isWrongVocabExtraActive =
+    !isSentenceMode && sourceMode === 'wrong' && needsVocabExtraForWrong;
+  const isVocabExtraBusy =
+    isVocabExtraLoading ||
+    (shouldLoadVocabExtra && vocabExtra === null && !vocabExtraError);
+  const isActiveModeWaitingVocabExtra =
+    (isKotobaJlptSelected || isWrongVocabExtraActive) && vocabExtra === null;
+  const isActiveModeLoadingVocabExtra =
+    isActiveModeWaitingVocabExtra && isVocabExtraBusy && !vocabExtraError;
+  const isActiveModeVocabExtraError =
+    isActiveModeWaitingVocabExtra && vocabExtraError;
+
   const wrongCount = useMemo(() => {
     if (isVocabTypingMode) {
+      if (needsVocabExtraForWrong && vocabExtra === null) {
+        return Object.values(srsMap).filter(
+          (item) =>
+            item.itemType === 'vocab' && !item.suspended && item.wrongCount > 0,
+        ).length;
+      }
       return getAvailableTypingPoolSize(
         'wrong',
         selectedChapters,
-        typingVocabFilter,
         srsMap,
-        dataPool,
+        effectivePool,
+        kotobaSource,
+        kotobaJlptFilter,
       );
     }
     return getWrongCount(srsMap);
   }, [
-    dataPool,
+    effectivePool,
     isVocabTypingMode,
+    kotobaJlptFilter,
+    kotobaSource,
+    needsVocabExtraForWrong,
     selectedChapters,
     srsMap,
-    typingVocabFilter,
+    vocabExtra,
   ]);
 
   const availablePoolSize = useMemo(() => {
@@ -423,17 +535,20 @@ export function QuizView({
           selectedChapters,
           selectedCategory,
           srsMap,
-          dataPool,
+          effectivePool,
           kanjiLevelFilter,
+          kotobaSource,
+          kotobaJlptFilter,
         );
       case 'typing':
       case 'dictation':
         return getAvailableTypingPoolSize(
           sourceMode,
           selectedChapters,
-          typingVocabFilter,
           srsMap,
-          dataPool,
+          effectivePool,
+          kotobaSource,
+          kotobaJlptFilter,
         );
       case 'particle':
         return getAvailableParticlePoolSize({
@@ -453,15 +568,17 @@ export function QuizView({
         return 0;
     }
   }, [
-    dataPool,
+    dataPool.bunpo,
+    effectivePool,
     kanjiLevelFilter,
+    kotobaJlptFilter,
+    kotobaSource,
     quizMode,
     selectedCategory,
     selectedChapters,
     sentenceSourceFilter,
     sourceMode,
     srsMap,
-    typingVocabFilter,
   ]);
 
   const parsedCustomCount = /^\d+$/.test(customCountInput.trim())
@@ -482,6 +599,7 @@ export function QuizView({
       ? Math.min(requestedCount, availablePoolSize)
       : 0;
   const exceedsAvailable =
+    !isActiveModeLoadingVocabExtra &&
     requestedCount !== null &&
     availablePoolSize > 0 &&
     requestedCount > availablePoolSize;
@@ -545,8 +663,10 @@ export function QuizView({
             category: selectedCategory,
             count: effectiveQuestionCount,
             srsMap,
-            pool: dataPool,
+            pool: effectivePool,
             kanjiLevelFilter,
+            kotobaSource,
+            kotobaJlptFilter,
           }).map((data) => ({ kind: 'choice', data }));
           break;
         case 'typing':
@@ -555,10 +675,11 @@ export function QuizView({
             mode: quizMode,
             sourceMode,
             chapters: selectedChapters,
-            vocabFilter: typingVocabFilter,
             count: effectiveQuestionCount,
             srsMap,
-            pool: dataPool,
+            pool: effectivePool,
+            kotobaSource,
+            kotobaJlptFilter,
           }).map((data) => ({ kind: quizMode, data }));
           break;
         case 'particle':
@@ -827,16 +948,90 @@ export function QuizView({
       subModePhase !== 'setup'
     );
 
+    const needsMinnaChapters =
+      sourceMode === 'chapters' &&
+      (isSentenceMode ||
+        (quizMode === 'choice' &&
+          selectedCategory !== 'kanji' &&
+          !(selectedCategory === 'kotoba' && kotobaSource === 'jlpt')) ||
+        (isVocabTypingMode && kotobaSource === 'minna'));
+
     const canStart =
       availablePoolSize > 0 &&
       effectiveQuestionCount > 0 &&
-      (quizMode === 'choice'
-        ? sourceMode === 'wrong' ||
-          selectedCategory === 'kanji' ||
-          selectedChapters.length > 0
-        : isVocabTypingMode
-          ? sourceMode === 'wrong' || selectedChapters.length > 0
-          : selectedChapters.length > 0);
+      !isActiveModeLoadingVocabExtra &&
+      (!isKotobaJlptSelected || Boolean(vocabExtra)) &&
+      (!needsMinnaChapters || selectedChapters.length > 0);
+
+    const renderKotobaJlptSelector = () => {
+      const totalExtra = vocabExtra?.length ?? VOCAB_EXTRA_COUNT;
+      return (
+        <div className="pt-2 border-t border-slate-100 dark:border-slate-700/80 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              Level Kotoba JLPT ({totalExtra.toLocaleString('id-ID')} total)
+            </p>
+            {kotobaJlptFilter !== 'ALL' && (
+              <span className="text-[11px] font-bold text-[#00897B] dark:text-[#00BFA6]">
+                {VOCAB_EXTRA_LEVEL_COUNTS[kotobaJlptFilter].toLocaleString(
+                  'id-ID',
+                )}{' '}
+                kata
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+            {(
+              [
+                { id: 'ALL' as const, label: 'Semua' },
+                ...KANJI_LEVELS.map((lvl) => ({ id: lvl, label: lvl })),
+              ]
+            ).map((lvl) => (
+              <button
+                key={lvl.id}
+                type="button"
+                onClick={() => setKotobaJlptFilter(lvl.id)}
+                className={`min-h-[44px] py-2 rounded-xl text-xs font-bold border transition-all ${
+                  kotobaJlptFilter === lvl.id
+                    ? KANJI_LEVEL_FILTER_ACTIVE_CLASSES[lvl.id]
+                    : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {lvl.label}
+              </button>
+            ))}
+          </div>
+
+          {isVocabExtraBusy && vocabExtra === null && !vocabExtraError && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-xl bg-teal-50/80 dark:bg-teal-950/40 border border-teal-200/80 dark:border-teal-800/70 px-3 py-2 flex items-center gap-2 text-xs font-semibold text-[#00897B] dark:text-[#00BFA6]"
+            >
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              <span>Memuat kosakata JLPT N5–N1...</span>
+            </div>
+          )}
+
+          {vocabExtraError && (
+            <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 px-3 py-2 flex items-center justify-between gap-2 text-xs text-rose-700 dark:text-rose-300">
+              <span className="font-semibold">
+                Gagal memuat kosakata JLPT.
+              </span>
+              <button
+                type="button"
+                onClick={handleRetryVocabExtra}
+                className="min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold inline-flex items-center gap-1 shrink-0 active:scale-95 transition-transform"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Coba Lagi</span>
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    };
 
     return (
       <div
@@ -1019,17 +1214,69 @@ export function QuizView({
         )}
 
         {!isSentenceMode && sourceMode === 'wrong' ? (
-          wrongCount > 0 ? (
-            <section className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700/80 rounded-2xl p-4 space-y-2 shadow-2xs">
-              <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
-                <AlertCircle className="w-4 h-4" />
-                <h2 className="text-sm font-bold">Mode Materi Sering Salah</h2>
+          isActiveModeLoadingVocabExtra ? (
+            <section
+              role="status"
+              aria-live="polite"
+              className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700/80 rounded-2xl p-5 flex items-center gap-3 shadow-2xs"
+            >
+              <Loader2 className="w-5 h-5 text-[#00897B] dark:text-[#00BFA6] animate-spin shrink-0" />
+              <div className="space-y-0.5">
+                <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  Memuat materi kosakata JLPT...
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Menyiapkan daftar materi yang sering salah dari kosakata JLPT N5–N1.
+                </p>
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                {isVocabTypingMode
-                  ? `Tersedia ${wrongCount} kosakata yang pernah salah di Quiz atau ditandai "Lupa" pada Flashcard SRS. Ketik jawaban benar untuk menguranginya dari daftar ini.`
-                  : `Tersedia ${wrongCount} materi yang pernah salah di Quiz atau ditandai "Lupa" pada Flashcard SRS. Jawab benar untuk menguranginya dari daftar ini.`}
-              </p>
+            </section>
+          ) : isActiveModeVocabExtraError && availablePoolSize === 0 ? (
+            <section className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 rounded-2xl p-4 flex items-center justify-between gap-3 text-xs text-rose-700 dark:text-rose-300 shadow-2xs">
+              <div className="space-y-0.5 min-w-0">
+                <p className="text-sm font-bold">
+                  Gagal memuat kosakata JLPT
+                </p>
+                <p className="text-xs opacity-90 leading-relaxed">
+                  Materi yang sering salah memuat kosakata JLPT N5–N1 yang gagal dimuat. Periksa koneksi lalu coba lagi.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleRetryVocabExtra}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-600 text-white font-bold inline-flex items-center gap-1.5 shrink-0 active:scale-95 transition-transform"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>Coba Lagi</span>
+              </button>
+            </section>
+          ) : wrongCount > 0 ? (
+            <section className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700/80 rounded-2xl p-4 space-y-3 shadow-2xs">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
+                  <AlertCircle className="w-4 h-4" />
+                  <h2 className="text-sm font-bold">Mode Materi Sering Salah</h2>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {isVocabTypingMode
+                    ? `Tersedia ${wrongCount} kosakata yang pernah salah di Quiz atau ditandai "Lupa" pada Flashcard SRS. Ketik jawaban benar untuk menguranginya dari daftar ini.`
+                    : `Tersedia ${wrongCount} materi yang pernah salah di Quiz atau ditandai "Lupa" pada Flashcard SRS. Jawab benar untuk menguranginya dari daftar ini.`}
+                </p>
+              </div>
+              {isActiveModeVocabExtraError && (
+                <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 px-3 py-2 flex items-center justify-between gap-2 text-xs text-rose-700 dark:text-rose-300">
+                  <span className="font-semibold">
+                    Sebagian materi kosakata JLPT gagal dimuat.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRetryVocabExtra}
+                    className="min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold inline-flex items-center gap-1 shrink-0 active:scale-95 transition-transform"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Coba Lagi</span>
+                  </button>
+                </div>
+              )}
             </section>
           ) : (
             <section className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700/80 rounded-2xl p-6 text-center space-y-3 shadow-2xs">
@@ -1046,134 +1293,7 @@ export function QuizView({
           )
         ) : (
           <>
-            {/* Multi-Select Chapters (Compact Preset Bar + Collapsible Manual Picker) */}
-            <section className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700/80 rounded-2xl p-4 space-y-3 shadow-2xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    Pilih Bab Minna
-                  </h2>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/60 text-[#00897B] dark:text-[#00BFA6]">
-                    {selectedChapters.length}/{readyChapters.length} Bab
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowChapterPicker((v) => !v)}
-                  className="min-h-[44px] px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-[#E2E8F0] dark:border-slate-700 text-xs font-bold text-[#00897B] dark:text-[#00BFA6] inline-flex items-center gap-1 shrink-0"
-                >
-                  <span>
-                    {showChapterPicker ? 'Tutup' : 'Pilih Manual'}
-                  </span>
-                  {showChapterPicker ? (
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              </div>
-
-              {/* Quick Book Presets */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                {(() => {
-                  const allIds = readyChapters.map((c) => c.chapter);
-                  const minna1Ids = readyChapters
-                    .filter((c) => c.minnaLevel === 1)
-                    .map((c) => c.chapter);
-                  const minna2Ids = readyChapters
-                    .filter((c) => c.minnaLevel === 2)
-                    .map((c) => c.chapter);
-                  const isAll = selectedChapters.length === allIds.length;
-                  const isMinna1 =
-                    selectedChapters.length === minna1Ids.length &&
-                    minna1Ids.every((id) => selectedChapters.includes(id));
-                  const isMinna2 =
-                    selectedChapters.length === minna2Ids.length &&
-                    minna2Ids.every((id) => selectedChapters.includes(id));
-                  return (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedChapters(allIds)}
-                        className={`min-h-[44px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                          isAll
-                            ? 'bg-[#E6F9F6] dark:bg-teal-950/60 border-[#00A896] text-[#00897B] dark:text-[#00BFA6]'
-                            : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        Semua (1–50)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedChapters(minna1Ids)}
-                        className={`min-h-[44px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                          isMinna1
-                            ? 'bg-[#E6F9F6] dark:bg-teal-950/60 border-[#00A896] text-[#00897B] dark:text-[#00BFA6]'
-                            : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        Minna 1 (1–25)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedChapters(minna2Ids)}
-                        className={`min-h-[44px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                          isMinna2
-                            ? 'bg-[#E6F9F6] dark:bg-teal-950/60 border-[#00A896] text-[#00897B] dark:text-[#00BFA6]'
-                            : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        Minna 2 (26–50)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedChapters([]);
-                          setShowChapterPicker(true);
-                        }}
-                        className={`min-h-[44px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                          selectedChapters.length === 0
-                            ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-300'
-                            : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        Hapus Semua
-                      </button>
-                    </>
-                  );
-                })()}
-              </div>
-
-              {showChapterPicker && (
-                <div className="max-h-52 overflow-y-auto pr-1 pt-1 flex flex-wrap gap-2">
-                  {readyChapters.map((ch) => {
-                    const active = selectedChapters.includes(ch.chapter);
-                    const shortTitle =
-                      ch.chapter === 24
-                        ? 'Pertolongan'
-                        : ch.chapter === 41
-                          ? 'Memberi Sopan'
-                          : ch.title.split('&')[0].trim();
-                    return (
-                      <button
-                        key={ch.chapter}
-                        type="button"
-                        onClick={() => toggleChapter(ch.chapter)}
-                        className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                          active
-                            ? 'bg-[#E6F9F6] dark:bg-teal-950/60 border-[#00A896] text-[#00897B] dark:text-[#00BFA6]'
-                            : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        Bab {ch.chapter}: {shortTitle}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            {/* Mode-Specific Category / Filter Card */}
+            {/* Mode-Specific Category / Source Card */}
             {quizMode === 'choice' && (
               <section className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700/80 rounded-2xl p-4 space-y-3 shadow-2xs">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -1199,10 +1319,42 @@ export function QuizView({
                   })}
                 </div>
 
+                {selectedCategory === 'kotoba' && (
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-700/80 space-y-3">
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                        Sumber Kotoba
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {KOTOBA_SOURCE_OPTIONS.map((opt) => {
+                          const active = kotobaSource === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setKotobaSource(opt.id)}
+                              className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                                active
+                                  ? 'bg-[#E6F9F6] dark:bg-teal-950/60 border-[#00A896] text-[#00897B] dark:text-[#00BFA6]'
+                                  : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {kotobaSource === 'jlpt' && renderKotobaJlptSelector()}
+                  </div>
+                )}
+
                 {selectedCategory === 'kanji' && (
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-700/80 space-y-2">
                     <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                      Level Kanji JLPT ({dataPool.kanji.length} total)
+                      Level Kanji JLPT (
+                      {dataPool.kanji.length.toLocaleString('id-ID')} total)
                     </p>
                     <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                       {(
@@ -1237,17 +1389,17 @@ export function QuizView({
             {isVocabTypingMode && (
               <section className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700/80 rounded-2xl p-4 space-y-3 shadow-2xs">
                 <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Filter Kosakata
+                  Sumber Kotoba
                 </h2>
-                <div className="flex flex-wrap gap-2">
-                  {TYPING_FILTER_OPTIONS.map((opt) => {
-                    const active = typingVocabFilter === opt.id;
+                <div className="grid grid-cols-2 gap-2">
+                  {KOTOBA_SOURCE_OPTIONS.map((opt) => {
+                    const active = kotobaSource === opt.id;
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => setTypingVocabFilter(opt.id)}
-                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+                        onClick={() => setKotobaSource(opt.id)}
+                        className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
                           active
                             ? 'bg-linear-to-r from-[#00BFA6] to-[#00897B] text-white border-transparent shadow-xs'
                             : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
@@ -1258,6 +1410,137 @@ export function QuizView({
                     );
                   })}
                 </div>
+
+                {kotobaSource === 'jlpt' && renderKotobaJlptSelector()}
+              </section>
+            )}
+
+            {/* Multi-Select Chapters (Compact Preset Bar + Collapsible Manual Picker) */}
+            {needsMinnaChapters && (
+              <section className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700/80 rounded-2xl p-4 space-y-3 shadow-2xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      Pilih Bab Minna
+                    </h2>
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/60 text-[#00897B] dark:text-[#00BFA6]">
+                      {selectedChapters.length}/{readyChapters.length} Bab
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowChapterPicker((v) => !v)}
+                    className="min-h-[44px] px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-[#E2E8F0] dark:border-slate-700 text-xs font-bold text-[#00897B] dark:text-[#00BFA6] inline-flex items-center gap-1 shrink-0"
+                  >
+                    <span>
+                      {showChapterPicker ? 'Tutup' : 'Pilih Manual'}
+                    </span>
+                    {showChapterPicker ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+
+                {/* Quick Book Presets */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {(() => {
+                    const allIds = readyChapters.map((c) => c.chapter);
+                    const minna1Ids = readyChapters
+                      .filter((c) => c.minnaLevel === 1)
+                      .map((c) => c.chapter);
+                    const minna2Ids = readyChapters
+                      .filter((c) => c.minnaLevel === 2)
+                      .map((c) => c.chapter);
+                    const isAll = selectedChapters.length === allIds.length;
+                    const isMinna1 =
+                      selectedChapters.length === minna1Ids.length &&
+                      minna1Ids.every((id) => selectedChapters.includes(id));
+                    const isMinna2 =
+                      selectedChapters.length === minna2Ids.length &&
+                      minna2Ids.every((id) => selectedChapters.includes(id));
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedChapters(allIds)}
+                          className={`min-h-[44px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                            isAll
+                              ? 'bg-[#E6F9F6] dark:bg-teal-950/60 border-[#00A896] text-[#00897B] dark:text-[#00BFA6]'
+                              : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          Semua (1–50)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedChapters(minna1Ids)}
+                          className={`min-h-[44px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                            isMinna1
+                              ? 'bg-[#E6F9F6] dark:bg-teal-950/60 border-[#00A896] text-[#00897B] dark:text-[#00BFA6]'
+                              : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          Minna 1 (1–25)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedChapters(minna2Ids)}
+                          className={`min-h-[44px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                            isMinna2
+                              ? 'bg-[#E6F9F6] dark:bg-teal-950/60 border-[#00A896] text-[#00897B] dark:text-[#00BFA6]'
+                              : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          Minna 2 (26–50)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedChapters([]);
+                            setShowChapterPicker(true);
+                          }}
+                          className={`min-h-[44px] px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                            selectedChapters.length === 0
+                              ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-300'
+                              : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          Hapus Semua
+                        </button>
+                      </>
+                    );
+                  })()}
+                </div>
+
+                {showChapterPicker && (
+                  <div className="max-h-52 overflow-y-auto pr-1 pt-1 flex flex-wrap gap-2">
+                    {readyChapters.map((ch) => {
+                      const active = selectedChapters.includes(ch.chapter);
+                      const shortTitle =
+                        ch.chapter === 24
+                          ? 'Pertolongan'
+                          : ch.chapter === 41
+                            ? 'Memberi Sopan'
+                            : ch.title.split('&')[0].trim();
+                      return (
+                        <button
+                          key={ch.chapter}
+                          type="button"
+                          onClick={() => toggleChapter(ch.chapter)}
+                          className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                            active
+                              ? 'bg-[#E6F9F6] dark:bg-teal-950/60 border-[#00A896] text-[#00897B] dark:text-[#00BFA6]'
+                              : 'bg-slate-50 dark:bg-slate-900/50 border-[#E2E8F0] dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          Bab {ch.chapter}: {shortTitle}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </section>
             )}
 
@@ -1298,7 +1581,11 @@ export function QuizView({
                 Jumlah Soal
               </h2>
               <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                {availablePoolSize} soal tersedia
+                {isActiveModeLoadingVocabExtra
+                  ? 'Memuat soal...'
+                  : isActiveModeVocabExtraError && availablePoolSize === 0
+                    ? 'Gagal memuat kosakata JLPT'
+                    : `${availablePoolSize.toLocaleString('id-ID')} soal tersedia`}
               </span>
             </div>
 
@@ -1412,7 +1699,8 @@ export function QuizView({
               <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/90 dark:border-amber-800/70 px-3 py-2 flex items-start gap-2 text-xs font-semibold text-amber-800 dark:text-amber-200">
                 <Info className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0 mt-0.5" />
                 <span>
-                  Akan menggunakan semua {availablePoolSize} soal yang tersedia
+                  Akan menggunakan semua{' '}
+                  {availablePoolSize.toLocaleString('id-ID')} soal yang tersedia
                   dari filter saat ini.
                 </span>
               </div>
@@ -1458,13 +1746,22 @@ export function QuizView({
           type="button"
           disabled={!canStart}
           onClick={() => startNewQuiz()}
-          className="min-h-[48px] w-full py-3.5 px-5 rounded-2xl bg-linear-to-r from-[#00BFA6] to-[#00897B] text-white font-extrabold text-sm shadow-sm hover:brightness-105 active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed transition-all"
+          className="min-h-[48px] w-full py-3.5 px-5 rounded-2xl bg-linear-to-r from-[#00BFA6] to-[#00897B] text-white font-extrabold text-sm shadow-sm hover:brightness-105 active:scale-[0.98] disabled:opacity-45 disabled:cursor-not-allowed transition-all inline-flex items-center justify-center gap-2"
         >
-          {canStart
-            ? `Mulai Quiz (${effectiveQuestionCount} Soal)`
-            : customCountError
-              ? 'Masukkan jumlah soal antara 1–100'
-              : 'Pilih minimal 1 bab atau kategori yang tersedia'}
+          {canStart ? (
+            `Mulai Quiz (${effectiveQuestionCount} Soal)`
+          ) : isActiveModeLoadingVocabExtra ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              <span>Memuat kosakata JLPT...</span>
+            </>
+          ) : isActiveModeVocabExtraError ? (
+            'Gagal memuat kosakata JLPT'
+          ) : customCountError ? (
+            'Masukkan jumlah soal antara 1–100'
+          ) : (
+            'Pilih minimal 1 bab atau kategori yang tersedia'
+          )}
         </button>
           </>
         )}
@@ -1488,9 +1785,13 @@ export function QuizView({
             ? `Bab ${currentQuestion.data.chapter} • ${currentQuestion.data.categoryLabel}`
             : currentQuestion.data.categoryLabel;
         case 'typing':
-          return `Bab ${currentQuestion.data.chapter} • Mode Ketik (${currentQuestion.data.categoryLabel})`;
+          return currentQuestion.data.chapter
+            ? `Bab ${currentQuestion.data.chapter} • Mode Ketik (${currentQuestion.data.categoryLabel})`
+            : `Mode Ketik (${currentQuestion.data.categoryLabel})`;
         case 'dictation':
-          return `Bab ${currentQuestion.data.chapter} • Mode Dikte (${currentQuestion.data.categoryLabel})`;
+          return currentQuestion.data.chapter
+            ? `Bab ${currentQuestion.data.chapter} • Mode Dikte (${currentQuestion.data.categoryLabel})`
+            : `Mode Dikte (${currentQuestion.data.categoryLabel})`;
         case 'particle':
           return `${currentQuestion.data.sourceLabel} • Isi Partikel`;
         case 'sentence_order':
@@ -2243,7 +2544,7 @@ export function QuizView({
           const rebuilt = buildQuestionForItem(
             rec.question.data.itemId,
             rec.question.data.itemType,
-            dataPool,
+            effectivePool,
           );
           if (rebuilt) retryQuestions.push({ kind: 'choice', data: rebuilt });
           break;
@@ -2253,7 +2554,7 @@ export function QuizView({
           const rebuilt = buildTypingQuestionForItem(
             rec.question.data.itemId,
             rec.question.kind,
-            dataPool,
+            effectivePool,
           );
           if (rebuilt) {
             retryQuestions.push({ kind: rec.question.kind, data: rebuilt });

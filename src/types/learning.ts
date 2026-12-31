@@ -2,6 +2,8 @@ export type MinnaLevel = 1 | 2;
 
 export type VocabCategory = 'main' | 'reference';
 
+export type JlptLevel = KanjiLevel;
+
 export interface VocabItem {
   id: string;
   minnaLevel: MinnaLevel;
@@ -12,6 +14,16 @@ export interface VocabItem {
   meaning: string;
   notes?: string;
   isCustom?: boolean;
+}
+
+export interface VocabExtraItem {
+  id: string;
+  jlpt: JlptLevel;
+  japanese: string;
+  furigana: string;
+  meaning: string;
+  pos?: string;
+  notes?: string;
 }
 
 export interface BunpoExample {
@@ -60,6 +72,7 @@ export interface CustomLearningData {
 
 export interface LearningDataPool {
   vocab: VocabItem[];
+  vocabExtra?: VocabExtraItem[];
   kanji: KanjiItem[];
   bunpo: BunpoItem[];
 }
@@ -184,12 +197,7 @@ export interface SrsItemState {
 
 export type SrsStoreMap = Record<string, SrsItemState>;
 
-export type QuizCategory =
-  | 'mixed'
-  | 'vocab_main'
-  | 'vocab_reference'
-  | 'kanji'
-  | 'bunpo';
+export type QuizCategory = 'mixed' | 'kotoba' | 'kanji' | 'bunpo';
 
 export type QuizSourceMode = 'chapters' | 'wrong';
 
@@ -203,7 +211,7 @@ export type QuizMode =
   | 'numbers'
   | 'kanji_writing';
 
-export type TypingVocabFilter = 'all' | 'main' | 'reference';
+export type KotobaQuizSource = 'minna' | 'jlpt';
 
 export type SentenceSourceFilter = 'all' | 'bunpo' | 'dokkai';
 

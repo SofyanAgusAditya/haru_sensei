@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -28,9 +28,15 @@ import type {
   SrsRating,
   SrsStoreMap,
   UserProgress,
+  VocabExtraItem,
 } from '../types/learning';
 import { triggerHaptic } from '../utils/haptic';
 import { getNewCardsIntroducedToday } from '../utils/storage';
+import {
+  getCachedVocabExtra,
+  isVocabExtraId,
+  loadVocabExtra,
+} from '../utils/vocabExtraLoader';
 import { HaruMascot } from './HaruMascot';
 import { SpeakButton } from './SpeakButton';
 
@@ -88,30 +94,82 @@ export function ReviewView({
   const isLeechMode = mode === 'leech';
   const isQuickSession = !isLeechMode && Boolean(sessionLimit && sessionLimit > 0);
 
+  const needsVocabExtra = useMemo(
+    () =>
+      Object.values(srsMap).some(
+        (item) => item.itemType === 'vocab' && isVocabExtraId(item.itemId),
+      ),
+    [srsMap],
+  );
+
+  const [vocabExtra, setVocabExtra] = useState<VocabExtraItem[] | null>(() =>
+    getCachedVocabExtra(),
+  );
+  const [vocabExtraError, setVocabExtraError] = useState(false);
+  const [vocabExtraAttempt, setVocabExtraAttempt] = useState(0);
+  const vocabExtraReady = !needsVocabExtra || vocabExtra !== null;
+
+  useEffect(() => {
+    if (!needsVocabExtra || vocabExtra !== null) return;
+    let cancelled = false;
+    setVocabExtraError(false);
+    loadVocabExtra()
+      .then((items) => {
+        if (cancelled) return;
+        setVocabExtra(items);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setVocabExtraError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsVocabExtra, vocabExtra, vocabExtraAttempt]);
+
+  const effectivePool = useMemo<LearningDataPool>(
+    () => (vocabExtra ? { ...dataPool, vocabExtra } : dataPool),
+    [dataPool, vocabExtra],
+  );
+
+  const validIdSets = useMemo(() => {
+    const vocabIds = new Set(effectivePool.vocab.map((v) => v.id));
+    if (effectivePool.vocabExtra) {
+      for (const vx of effectivePool.vocabExtra) {
+        vocabIds.add(vx.id);
+      }
+    }
+    const kanjiIds = new Set(effectivePool.kanji.map((k) => k.id));
+    const bunpoIds = new Set(effectivePool.bunpo.map((b) => b.id));
+    return { vocabIds, kanjiIds, bunpoIds };
+  }, [effectivePool]);
+
   const validSrsMap = useMemo<SrsStoreMap>(() => {
-    const vocabIds = new Set(dataPool.vocab.map((v) => v.id));
-    const kanjiIds = new Set(dataPool.kanji.map((k) => k.id));
-    const bunpoIds = new Set(dataPool.bunpo.map((b) => b.id));
     const filtered: SrsStoreMap = {};
 
     for (const [key, item] of Object.entries(srsMap)) {
       const exists =
         item.itemType === 'vocab'
-          ? vocabIds.has(item.itemId)
+          ? validIdSets.vocabIds.has(item.itemId)
           : item.itemType === 'kanji'
-            ? kanjiIds.has(item.itemId)
-            : bunpoIds.has(item.itemId);
+            ? validIdSets.kanjiIds.has(item.itemId)
+            : validIdSets.bunpoIds.has(item.itemId);
       if (exists) {
         filtered[key] = item;
       }
     }
     return filtered;
-  }, [dataPool, srsMap]);
+  }, [validIdSets, srsMap]);
 
   const filterValidQueueEntries = (entries: QueueEntry[]): QueueEntry[] =>
     entries.filter((entry) =>
       Boolean(
-        resolveFlashcardItem(entry.itemId, entry.itemType, dataPool, false),
+        resolveFlashcardItem(
+          entry.itemId,
+          entry.itemType,
+          effectivePool,
+          false,
+        ),
       ),
     );
 
@@ -132,16 +190,27 @@ export function ReviewView({
       if (baseQueue.length > 0) {
         return baseQueue.slice(0, sessionLimit);
       }
-      return filterValidQueueEntries(getStarterPracticeItems(dataPool)).slice(
-        0,
-        sessionLimit,
-      );
+      return filterValidQueueEntries(
+        getStarterPracticeItems(effectivePool),
+      ).slice(0, sessionLimit);
     }
 
     return baseQueue;
   };
 
-  const [queue, setQueue] = useState<QueueEntry[]>(buildInitialQueue);
+  const [isQueueInitialized, setIsQueueInitialized] = useState(vocabExtraReady);
+  const [queue, setQueue] = useState<QueueEntry[]>(() =>
+    vocabExtraReady ? buildInitialQueue() : [],
+  );
+
+  useLayoutEffect(() => {
+    if (vocabExtraReady && !isQueueInitialized) {
+      setQueue(buildInitialQueue());
+      setIsQueueInitialized(true);
+    }
+  }, [vocabExtraReady, isQueueInitialized, effectivePool, validSrsMap]);
+
+  const isSessionReady = vocabExtraReady && isQueueInitialized;
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [reviewedCount, setReviewedCount] = useState(0);
@@ -237,11 +306,11 @@ export function ReviewView({
         ? resolveFlashcardItem(
             currentEntry.itemId,
             currentEntry.itemType,
-            dataPool,
+            effectivePool,
             true,
           )
         : null,
-    [currentEntry, dataPool],
+    [currentEntry, effectivePool],
   );
 
   const currentSrsState = currentEntry
@@ -299,7 +368,9 @@ export function ReviewView({
   const handleStartStarterPractice = () => {
     clearTimers();
     resetGestureState();
-    const starter = filterValidQueueEntries(getStarterPracticeItems(dataPool));
+    const starter = filterValidQueueEntries(
+      getStarterPracticeItems(effectivePool),
+    );
     setQueue(
       sessionLimit && sessionLimit > 0
         ? starter.slice(0, sessionLimit)
@@ -574,13 +645,17 @@ export function ReviewView({
             )}
           </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            {isQueueEmptyInitially
-              ? isLeechMode
-                ? 'Tidak ada kartu bandel yang perlu dilatih'
-                : 'Tidak ada antrean jatuh tempo hari ini'
-              : isFinished
-                ? `Selesai (${reviewedCount} kartu ditinjau)`
-                : `Kartu ${index + 1} dari ${queue.length}`}
+            {!isSessionReady
+              ? vocabExtraError
+                ? 'Gagal memuat kosakata JLPT'
+                : 'Memuat kartu kosakata JLPT...'
+              : isQueueEmptyInitially
+                ? isLeechMode
+                  ? 'Tidak ada kartu bandel yang perlu dilatih'
+                  : 'Tidak ada antrean jatuh tempo hari ini'
+                : isFinished
+                  ? `Selesai (${reviewedCount} kartu ditinjau)`
+                  : `Kartu ${index + 1} dari ${queue.length}`}
           </p>
         </div>
 
@@ -610,8 +685,58 @@ export function ReviewView({
           </div>
         )}
 
+        {/* Loading / Error State for lazy-loaded JLPT SRS cards */}
+        {!isSessionReady && (
+          <div className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700 rounded-[22px] p-6 text-center space-y-4 shadow-sm">
+            {vocabExtraError ? (
+              <>
+                <HaruMascot pose="bingung" size="md" className="mx-auto" />
+                <div className="space-y-1.5">
+                  <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100">
+                    Gagal memuat kosakata JLPT
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                    Periksa koneksi internet lalu coba muat ulang kartu kosakata JLPT.
+                  </p>
+                </div>
+                <div className="space-y-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVocabExtraError(false);
+                      setVocabExtraAttempt((c) => c + 1);
+                    }}
+                    className="min-h-[44px] w-full py-3 px-4 rounded-xl bg-linear-to-r from-[#00BFA6] to-[#00897B] text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-xs"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Coba Lagi</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onBack}
+                    className="min-h-[44px] w-full py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold"
+                  >
+                    Kembali
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div
+                role="status"
+                aria-live="polite"
+                className="py-8 flex flex-col items-center justify-center gap-3"
+              >
+                <div className="w-9 h-9 rounded-full border-3 border-teal-200 dark:border-teal-900 border-t-[#00BFA6] animate-spin" />
+                <p className="text-xs font-bold text-[#00897B] dark:text-[#00BFA6]">
+                  Memuat kartu kosakata JLPT...
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Progress bar */}
-        {!isQueueEmptyInitially && (
+        {isSessionReady && !isQueueEmptyInitially && (
           <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
             <div
               className="h-full rounded-full bg-linear-to-r from-[#00BFA6] to-[#00897B] transition-all duration-300"
@@ -626,7 +751,7 @@ export function ReviewView({
         )}
 
         {/* Empty State when 0 due items */}
-        {isQueueEmptyInitially && (
+        {isSessionReady && isQueueEmptyInitially && (
           <div className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700 rounded-[22px] p-6 text-center space-y-4 shadow-sm">
             <HaruMascot
               pose={isLeechMode ? 'kagum' : 'tersipu'}
@@ -683,7 +808,7 @@ export function ReviewView({
         )}
 
         {/* Session Finished */}
-        {isFinished && (
+        {isSessionReady && isFinished && (
           <div className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700 rounded-[22px] p-6 text-center space-y-4 shadow-sm">
             <HaruMascot pose="semangat" size="lg" className="mx-auto" />
             <div className="space-y-1">
@@ -768,7 +893,7 @@ export function ReviewView({
         )}
 
         {/* Fallback when a queued card cannot be resolved (e.g. deleted custom item) */}
-        {!isQueueEmptyInitially && !isFinished && (!currentCard || !currentEntry) && (
+        {isSessionReady && !isQueueEmptyInitially && !isFinished && (!currentCard || !currentEntry) && (
           <div className="bg-white dark:bg-slate-800/90 border border-[#E2E8F0] dark:border-slate-700 rounded-[22px] p-6 text-center space-y-4 shadow-sm">
             <HaruMascot pose="bingung" size="md" className="mx-auto" />
             <div className="space-y-1.5">
@@ -834,7 +959,7 @@ export function ReviewView({
         )}
 
         {/* Active Flashcard */}
-        {!isQueueEmptyInitially && !isFinished && currentCard && currentEntry && (
+        {isSessionReady && !isQueueEmptyInitially && !isFinished && currentCard && currentEntry && (
           <div className="space-y-4">
             <div
               onPointerDown={handlePointerDown}

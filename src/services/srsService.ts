@@ -10,10 +10,15 @@ import type {
   SrsItemType,
   SrsRating,
   SrsStoreMap,
+  VocabExtraItem,
   VocabItem,
 } from '../types/learning';
 import { resolveSpeechText } from '../utils/speech';
 import { getLocalDateString, safeLocalStorageSetItem } from '../utils/storage';
+import {
+  getCachedVocabExtraById,
+  isVocabExtraId,
+} from '../utils/vocabExtraLoader';
 
 export const SRS_STORAGE_KEY = 'nihongo_pwa_srs_v1';
 export const LEECH_WRONG_THRESHOLD = 4;
@@ -721,7 +726,7 @@ export function getReviewForecast7Days(
 }
 
 function findVocabExtraExamples(
-  vocab: VocabItem,
+  vocab: Pick<VocabItem, 'japanese'>,
   pool: LearningDataPool,
   limit = 2,
 ): FlashcardExample[] {
@@ -799,26 +804,58 @@ export function resolveFlashcardItem(
   includeExtraHelp = false,
 ): ResolvedFlashcard | null {
   if (itemType === 'vocab') {
-    const v = pool.vocab.find((item) => item.id === itemId);
-    if (!v) return null;
+    const v = isVocabExtraId(itemId)
+      ? undefined
+      : pool.vocab.find((item) => item.id === itemId);
+    if (v) {
+      const extraExamples = includeExtraHelp
+        ? findVocabExtraExamples(v, pool, 2)
+        : undefined;
+      const relatedKanjiHints = includeExtraHelp
+        ? findRelatedKanjiHints(v.japanese, pool)
+        : undefined;
+
+      return {
+        itemId: v.id,
+        itemType: 'vocab',
+        chapter: v.chapter,
+        badge: `Bab ${v.chapter} • ${v.category === 'main' ? 'Kosakata Utama' : 'Referensi'}`,
+        front: v.japanese,
+        furigana: v.furigana !== v.japanese ? v.furigana : undefined,
+        speechText: resolveSpeechText(v.furigana, v.japanese),
+        meaning: v.meaning,
+        detail: v.notes,
+        notes: v.notes,
+        ...(extraExamples && extraExamples.length > 0 ? { extraExamples } : {}),
+        ...(relatedKanjiHints && relatedKanjiHints.length > 0
+          ? { relatedKanjiHints }
+          : {}),
+      };
+    }
+
+    const vx: VocabExtraItem | undefined =
+      getCachedVocabExtraById(itemId) ??
+      pool.vocabExtra?.find((item) => item.id === itemId);
+    if (!vx) return null;
+
     const extraExamples = includeExtraHelp
-      ? findVocabExtraExamples(v, pool, 2)
+      ? findVocabExtraExamples(vx, pool, 2)
       : undefined;
     const relatedKanjiHints = includeExtraHelp
-      ? findRelatedKanjiHints(v.japanese, pool)
+      ? findRelatedKanjiHints(vx.japanese, pool)
       : undefined;
+    const detail = [vx.pos, vx.notes].filter(Boolean).join(' • ') || undefined;
 
     return {
-      itemId: v.id,
+      itemId: vx.id,
       itemType: 'vocab',
-      chapter: v.chapter,
-      badge: `Bab ${v.chapter} • ${v.category === 'main' ? 'Kosakata Utama' : 'Referensi'}`,
-      front: v.japanese,
-      furigana: v.furigana !== v.japanese ? v.furigana : undefined,
-      speechText: resolveSpeechText(v.furigana, v.japanese),
-      meaning: v.meaning,
-      detail: v.notes,
-      notes: v.notes,
+      badge: `JLPT ${vx.jlpt}`,
+      front: vx.japanese,
+      furigana: vx.furigana !== vx.japanese ? vx.furigana : undefined,
+      speechText: resolveSpeechText(vx.furigana, vx.japanese),
+      meaning: vx.meaning,
+      detail,
+      notes: vx.notes,
       ...(extraExamples && extraExamples.length > 0 ? { extraExamples } : {}),
       ...(relatedKanjiHints && relatedKanjiHints.length > 0
         ? { relatedKanjiHints }
